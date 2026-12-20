@@ -1,7 +1,9 @@
+import { createGlyphMeasurer } from "./glyphMetrics";
 import { isDescendant, type BracketPair } from "./model";
 
 interface PositionedGlyph {
-  path: string;
+  element: HTMLElement;
+  strokeWidth: number;
   join: number;
   edge: number;
   bottom: number;
@@ -34,28 +36,25 @@ function shape(tag: "rect" | "path", attributes: Record<string, string | number>
   return node;
 }
 
-function measureGlyph(glyph: HTMLElement, origin: DOMRect): PositionedGlyph | undefined {
+function measureGlyph(glyph: HTMLElement, origin: DOMRect, measureInk: ReturnType<typeof createGlyphMeasurer>): PositionedGlyph | undefined {
   const row = glyph.closest<HTMLElement>("[data-bracket-row]");
-  if (!row) return;
+  const baseline = glyph.lastElementChild?.getBoundingClientRect().top;
+  if (!row || baseline === undefined) return;
   const rect = glyph.getBoundingClientRect();
-  const top = rect.top - origin.top + 1;
-  const bottom = rect.bottom - origin.top - 1;
-  const left = rect.left - origin.left + 1.8;
-  const right = rect.right - origin.left - 1.8;
-  const middle = (top + bottom) / 2;
-  const char = glyph.textContent;
-  const join = char === "(" || char === "{" ? right : left;
-  const path = char === "[" ? `M ${right} ${top} H ${left} V ${bottom} H ${right}`
-    : char === "]" ? `M ${left} ${top} H ${right} V ${bottom} H ${left}`
-    : char === "(" ? `M ${right} ${top} Q ${2 * left - right} ${middle} ${right} ${bottom}`
-    : char === ")" ? `M ${left} ${top} Q ${2 * right - left} ${middle} ${left} ${bottom}`
-    : char === "{" ? `M ${right} ${top} Q ${left} ${top} ${left + 1} ${middle - 2} L ${left - 1} ${middle} L ${left + 1} ${middle + 2} Q ${left} ${bottom} ${right} ${bottom}`
-    : `M ${left} ${top} Q ${right} ${top} ${right - 1} ${middle - 2} L ${right + 1} ${middle} L ${right - 1} ${middle + 2} Q ${right} ${bottom} ${left} ${bottom}`;
-  return { path, join, edge: right, bottom, row };
+  const ink = measureInk(glyph.textContent ?? "", getComputedStyle(glyph));
+  return {
+    element: glyph,
+    join: rect.left - origin.left + (ink?.x ?? -1.5),
+    edge: rect.left - origin.left + (ink?.right ?? rect.width),
+    bottom: ink ? baseline - origin.top + ink.y : rect.bottom - origin.top - 1,
+    strokeWidth: ink?.strokeWidth ?? 1,
+    row,
+  };
 }
 
-export function bracketLayout(container: HTMLElement, pairs: readonly BracketPair[]) {
-  const origin = container.getBoundingClientRect();
+export function bracketLayout(container: HTMLElement, surface: SVGSVGElement, pairs: readonly BracketPair[]) {
+  const origin = surface.getBoundingClientRect();
+  const measureInk = createGlyphMeasurer();
   const byId = new Map(pairs.map(pair => [pair.open.start, pair]));
   const glyphs = new Map<number, { open?: HTMLElement; close?: HTMLElement }>();
   for (const element of container.querySelectorAll<HTMLElement>("[data-bracket-glyph]")) {
@@ -71,8 +70,8 @@ export function bracketLayout(container: HTMLElement, pairs: readonly BracketPai
     const pair = byId.get(id);
     const entry = glyphs.get(id);
     if (!pair || !entry?.open || !entry.close) continue;
-    const open = measureGlyph(entry.open, origin);
-    const close = measureGlyph(entry.close, origin);
+    const open = measureGlyph(entry.open, origin, measureInk);
+    const close = measureGlyph(entry.close, origin, measureInk);
     if (!open || !close) continue;
     const rect = button.getBoundingClientRect();
     const indent = Number(button.dataset.indent);
@@ -127,7 +126,7 @@ export function bracketLayout(container: HTMLElement, pairs: readonly BracketPai
       live = live.filter(entry => entry.close.row !== row);
     }
   }
-  return { positioned, bands };
+  return { positioned, bands, surface };
 }
 
 export type BracketLayout = ReturnType<typeof bracketLayout>;
@@ -145,6 +144,8 @@ export function paintGuides(layer: SVGSVGElement, layout: BracketLayout, id: num
   const paths: SVGPathElement[] = [];
   for (const { pair, open, close, rail, folded } of layout.positioned) {
     const active = pair.open.start === id;
+    open.element.toggleAttribute("data-bracket-emphasized", active && folded);
+    close.element.toggleAttribute("data-bracket-emphasized", active && folded);
     const top = open.bottom;
     const bottom = close.bottom;
     if (!folded && bottom > top) {
@@ -158,23 +159,19 @@ export function paintGuides(layer: SVGSVGElement, layout: BracketLayout, id: num
       paths.push(shape("path", {
         d: path, stroke: pair.color, class: active ? "bracket-connected" : child ? "bracket-child" : "bracket-idle",
         "data-bracket-guide": pair.open.start,
+        ...(active ? { style: `stroke-width: ${(open.strokeWidth + close.strokeWidth) / 2}px` } : {}),
         ...(!active && !child ? { "stroke-dashoffset": phase } : {}),
-      }) as SVGPathElement);
-    }
-    for (const end of [open, close]) {
-      paths.push(shape("path", {
-        d: end.path, stroke: pair.color, class: active && folded ? "bracket-inline-active" : "bracket-glyph-stroke",
       }) as SVGPathElement);
     }
   }
   layer.replaceChildren(...paths);
 }
 
-export function scopeAt(event: PointerEvent, container: HTMLElement, layout: BracketLayout) {
+export function scopeAt(event: PointerEvent, layout: BracketLayout) {
   const element = event.target instanceof Element ? event.target : null;
   const explicit = element?.closest<HTMLElement>("[data-pair]");
   if (explicit?.dataset.pair !== undefined) return Number(explicit.dataset.pair);
-  const rect = container.getBoundingClientRect();
+  const rect = layout.surface.getBoundingClientRect();
   const x = event.clientX - rect.left;
   const y = event.clientY - rect.top;
   const band = layout.bands.find(value => value.left <= x && x < value.right && value.top <= y && y < value.bottom);

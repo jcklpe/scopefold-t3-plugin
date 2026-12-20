@@ -86,8 +86,17 @@
 
 .bracket-guide-block .bracket-glyph {
   display: inline-block;
-  width: 1ch;
-  color: transparent;
+}
+
+.bracket-guide-block .bracket-glyph[data-bracket-emphasized] {
+  -webkit-text-stroke: 0.25px currentColor;
+}
+
+.bracket-guide-block .bracket-baseline {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
 }
 
 .bracket-guide-block .bracket-lines path {
@@ -106,10 +115,6 @@
 .bracket-guide-block .bracket-lines .bracket-child {
   stroke-width: 1.15;
   opacity: 0.4;
-}
-
-.bracket-guide-block .bracket-lines .bracket-inline-active {
-  stroke-width: 2;
 }
 
 .bracket-file-preview {

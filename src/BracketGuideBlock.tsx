@@ -156,7 +156,7 @@ function renderRange(code: string, pieces: readonly Piece[], range: CodeRange) {
         {pair.multiline && glyphIndex >= 0 ? <>
           {value.slice(0, glyphIndex)}
           <span className="bracket-glyph" data-pair={pair.open.start} data-bracket-glyph={piece.side}>
-            {value[glyphIndex]}
+            {value[glyphIndex]}<span className="bracket-baseline" aria-hidden="true" />
           </span>
           {value.slice(glyphIndex + 1)}
         </> : value}
@@ -203,18 +203,31 @@ function BracketSource({ code, pairs, tokens, styled }: {
     let disposed = false;
     const measure = () => {
       if (disposed || !tints.current) return;
-      const nextLayout = bracketLayout(node, pairs);
+      const nextLayout = bracketLayout(node, tints.current, pairs);
       layout.current = nextLayout;
       paintTints(tints.current, nextLayout);
       draw();
     };
     const observer = new ResizeObserver(measure);
     observer.observe(node);
+    const root = document.documentElement;
+    const fontSettings = () => [root.style.getPropertyValue("--font-mono"), root.style.getPropertyValue("--font-size-code"), root.dataset.themeId].join("|");
+    let settings = fontSettings();
+    const appearance = new MutationObserver(() => {
+      const next = fontSettings();
+      if (next === settings) return;
+      settings = next;
+      measure();
+    });
+    appearance.observe(root, { attributes: true, attributeFilter: ["style", "data-theme-id"] });
+    document.fonts.addEventListener("loadingdone", measure);
     void document.fonts.ready.then(measure);
     measure();
     return () => {
       disposed = true;
       observer.disconnect();
+      appearance.disconnect();
+      document.fonts.removeEventListener("loadingdone", measure);
     };
   }, [pairs, rows]);
 
@@ -233,7 +246,7 @@ function BracketSource({ code, pairs, tokens, styled }: {
           ref={element}
           onPointerMove={event => {
             if (!layout.current || event.pointerType === "touch") return;
-            const id = scopeAt(event.nativeEvent, event.currentTarget, layout.current);
+            const id = scopeAt(event.nativeEvent, layout.current);
             if (id === hovered.current) return;
             hovered.current = id;
             draw();

@@ -76,3 +76,56 @@ it("keeps the fold carets to the left of the source at every indentation", async
     expect(caret.getBoundingClientRect().right).toBeLessThan(character.getBoundingClientRect().left);
   }
 });
+
+it("joins the native bracket glyphs and remeasures them after a font change", async () => {
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```json\n" + json + "\n```"} />,
+    { router: false },
+  );
+  await expect.element(screen.getByRole("button", { name: "Fold [ on line 4" })).toBeVisible();
+
+  const root = document.querySelector<HTMLElement>(".bracket-source")!;
+  const button = root.querySelector<HTMLButtonElement>('[aria-label="Fold [ on line 4"]')!;
+  const id = button.dataset.pair;
+  const open = root.querySelector<HTMLElement>(`[data-pair="${id}"][data-bracket-glyph="open"]`)!;
+  const close = root.querySelector<HTMLElement>(`[data-pair="${id}"][data-bracket-glyph="close"]`)!;
+  const overlay = root.querySelector(".bracket-lines")!;
+  const guide = () => overlay.querySelector<SVGPathElement>(".bracket-connected")!;
+  const appearance = document.documentElement.style;
+  const previousFamily = appearance.getPropertyValue("--font-mono");
+  const previousSize = appearance.getPropertyValue("--font-size-code");
+
+  function checkJoins() {
+    const line = guide();
+    const bounds = overlay.getBoundingClientRect();
+    for (const [glyph, point] of [[open, line.getPointAtLength(0)], [close, line.getPointAtLength(line.getTotalLength())]] as const) {
+      const rect = glyph.getBoundingClientRect();
+      const baseline = glyph.lastElementChild!.getBoundingClientRect().top;
+      expect(getComputedStyle(glyph).color).toBe(getComputedStyle(glyph.parentElement!).color);
+      expect(bounds.left + point.x).toBeGreaterThanOrEqual(rect.left - 0.5);
+      expect(bounds.left + point.x).toBeLessThan(rect.right);
+      expect(bounds.top + point.y).toBeGreaterThan(baseline);
+      expect(bounds.top + point.y).toBeLessThan(rect.bottom + 0.5);
+    }
+  }
+
+  try {
+    button.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+    checkJoins();
+    appearance.setProperty("--font-mono", '"Courier New", monospace');
+    await vi.waitFor(() => {
+      expect(getComputedStyle(open).fontFamily).toContain("Courier New");
+      checkJoins();
+    });
+
+    const initial = guide().getAttribute("d");
+    appearance.setProperty("--font-size-code", "25px");
+    await vi.waitFor(() => {
+      expect(guide().getAttribute("d")).not.toBe(initial);
+      checkJoins();
+    });
+  } finally {
+    appearance.setProperty("--font-mono", previousFamily);
+    appearance.setProperty("--font-size-code", previousSize);
+  }
+});
