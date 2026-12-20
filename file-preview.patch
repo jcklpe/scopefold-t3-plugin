@@ -46,7 +46,22 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +              <BracketsIcon className="size-3.5" />
              </FileSurfaceAction>
            ) : null}
-@@ -2014,5 +2032,12 @@
+@@ -1843,5 +1861,14 @@
+           ) : null}
+         </div>
+       ) : null}
++      {bracketLanguage && isHostFile ? (
++        <div className="shrink-0 border-b px-3 py-1.5 text-2xs text-muted-foreground">
++          {attachment ? (
++            <T>Attachments are read-only.</T>
++          ) : (
++            <T>This file opened as a read-only preview. Open it from a writable workspace to edit.</T>
++          )}
++        </div>
++      ) : null}
+       {relativePath && !attachment && !isHostFile && !canWriteFiles && !fileAccess.isPending ? (
+         <div className="shrink-0 border-b px-3 py-1.5 text-2xs text-muted-foreground">
+@@ -2014,5 +2041,12 @@
              </div>
            ) : relativePath && file.data ? (
 -            renderMermaid ? (
