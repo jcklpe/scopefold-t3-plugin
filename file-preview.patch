@@ -1,26 +1,32 @@
 diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/components/files/FilePreviewPanel.tsx
 --- a/apps/web/src/components/files/FilePreviewPanel.tsx
 +++ b/apps/web/src/components/files/FilePreviewPanel.tsx
-@@ -44,4 +44,5 @@
+@@ -7,4 +7,5 @@
+ import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+ import { Spinner } from "~/components/ui/spinner";
++import { Button } from "~/components/ui/button";
+ import {
+   type AssetResource,
+@@ -44,4 +45,5 @@
  import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
  import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 +import { BracketFilePreview, bracketPreviewLanguage } from "../bracket-guides/BracketFilePreview";
  import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
  import { useFilesystemReadAccess } from "~/state/filesystem";
-@@ -51,5 +52,5 @@
+@@ -51,5 +53,5 @@
  } from "@t3tools/client-runtime/state/runtime";
  import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
 -import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
 +import { BracketsIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
  import * as Schema from "effect/Schema";
  import {
-@@ -1369,4 +1370,5 @@
+@@ -1369,4 +1371,5 @@
    const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
    const wordWrap = wordWrapOverride ?? defaultWordWrap;
 +  const [bracketPreview, setBracketPreview] = useState<{ path: string; revealId: number; enabled: boolean } | null>(null);
    const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
    const primaryEnvironmentId = usePrimaryEnvironmentId();
-@@ -1503,4 +1505,11 @@
+@@ -1503,4 +1506,11 @@
      !renderBrowserFile &&
      !isDocument;
 +  const bracketLanguage = showsRawText && !file.data?.truncated && !selectedFilePending
@@ -32,24 +38,38 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +      : revealLine === null);
    const mayOpenEditor =
      previewPath !== null &&
-@@ -1775,4 +1784,13 @@
-             >
-               <WrapTextIcon className="size-3.5" />
-+            </FileSurfaceAction>
-+          ) : null}
-+          {bracketLanguage && previewPath !== null ? (
+@@ -1777,4 +1787,26 @@
+             </FileSurfaceAction>
+           ) : null}
++          {bracketLanguage && previewPath !== null && showsBracketPreview && mayOpenEditor ? (
++            <Button
++              type="button"
++              size="sm"
++              variant="ghost"
++              className="shrink-0"
++              onClick={() => {
++                contentFocusRef.current?.focus({ preventScroll: true });
++                setBracketPreview({ path: previewPath, revealId: revealRequestId, enabled: false });
++              }}
++            >
++              <T>Edit file</T>
++            </Button>
++          ) : bracketLanguage && previewPath !== null ? (
 +            <FileSurfaceAction
 +              label={gt`Scopefold preview`}
 +              pressed={showsBracketPreview}
 +              onPress={() => setBracketPreview({ path: previewPath, revealId: revealRequestId, enabled: !showsBracketPreview })}
 +            >
 +              <BracketsIcon className="size-3.5" />
++            </FileSurfaceAction>
++          ) : null}
+           {canToggleRendered && renderedMode ? (
+             <FileSurfaceAction
+@@ -1842,4 +1874,13 @@
              </FileSurfaceAction>
            ) : null}
-@@ -1843,5 +1861,14 @@
-           ) : null}
-         </div>
-       ) : null}
++        </div>
++      ) : null}
 +      {bracketLanguage && isHostFile ? (
 +        <div className="shrink-0 border-b px-3 py-1.5 text-2xs text-muted-foreground">
 +          {attachment ? (
@@ -57,11 +77,9 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +          ) : (
 +            <T>This file opened as a read-only preview. Open it from a writable workspace to edit.</T>
 +          )}
-+        </div>
-+      ) : null}
-       {relativePath && !attachment && !isHostFile && !canWriteFiles && !fileAccess.isPending ? (
-         <div className="shrink-0 border-b px-3 py-1.5 text-2xs text-muted-foreground">
-@@ -2014,5 +2041,12 @@
+         </div>
+       ) : null}
+@@ -2014,5 +2055,12 @@
              </div>
            ) : relativePath && file.data ? (
 -            renderMermaid ? (
