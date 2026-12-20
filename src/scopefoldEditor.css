@@ -52,23 +52,6 @@
   pointer-events: none;
 }
 
-.scopefold-source-editor .cm-tooltip.scopefold-selection-comment {
-  cursor: pointer;
-  padding: 0.25rem 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
-  background: var(--popover);
-  color: var(--popover-foreground);
-  font: 500 0.75rem var(--font-sans);
-  box-shadow: 0 2px 8px #0002;
-}
-
-.scopefold-source-editor .scopefold-selection-comment:hover,
-.scopefold-source-editor .scopefold-selection-comment:focus-visible {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
 .scopefold-comment-glyph {
   display: block;
   opacity: 0;
@@ -99,8 +82,13 @@
   border-color: var(--code-foreground);
 }
 
-.scopefold-source-editor .cm-editor .cm-selectionBackground {
-  background: color-mix(in srgb, var(--code-foreground) 27%, transparent);
+.scopefold-source-editor .cm-scroller > .cm-selectionLayer .cm-selectionBackground,
+.scopefold-source-editor .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--code-background) 91%, #567fea);
+}
+
+.scopefold-source-editor[data-comment-open] .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: color-mix(in srgb, var(--code-background) 91%, #b68b45);
 }
 
 .scopefold-source-editor .cm-panels {

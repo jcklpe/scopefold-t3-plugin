@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { foldedRanges, unfoldEffect } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, type Text } from "@codemirror/state";
 import {
   drawSelection,
   EditorView,
@@ -9,15 +9,15 @@ import {
   GutterMarker,
   keymap,
   lineNumbers,
-  showTooltip,
 } from "@codemirror/view";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { createPositionMemory, PreviewPositionKey } from "../files/previewPosition";
 import { createEditorFoldAnimation } from "./animateEditorFold";
 import { loadBracketLanguage } from "./BracketGuideBlock";
 import { getBracketLanguage } from "./languages";
 import { scopefoldEditorExtensions, setScopefoldParser } from "./scopefoldEditorExtensions";
+import { ScopefoldCommentPopover, type CommentSpeechOptions } from "./ScopefoldCommentPopover";
 import "./scopefoldEditor.css";
 
 export type ScopefoldEditorHandle = {
@@ -33,7 +33,8 @@ type Props = {
   revealLine: number | null;
   revealRequestId: number;
   onChange(contents: string, mapLine: (line: number) => number): void;
-  onComment(range: { start: number; end: number }): void;
+  onComment(range: { start: number; end: number }, text: string): void;
+  commentSpeech?: CommentSpeechOptions;
   onEditorChange(editor: ScopefoldEditorHandle | null): void;
 };
 
@@ -50,21 +51,16 @@ class CommentMarker extends GutterMarker {
 const marker = new CommentMarker();
 const positions = createPositionMemory<number>();
 const normalize = (text: string) => text.replace(/\r\n?/g, "\n");
-const commentFocus = StateEffect.define<boolean>();
-const editingFocused = StateField.define<boolean>({
-  create: () => false,
-  update: (focused, transaction) => {
-    return transaction.effects.find((effect) => effect.is(commentFocus))?.value ?? focused;
-  },
-});
+type CommentAnchor = { from: number; to: number; doc: Text };
 
-function commentRange(editor: EditorView, fallback = editor.state.selection.main.from) {
+function commentAnchor(editor: EditorView, position?: number): CommentAnchor {
   const { doc, selection } = editor.state;
-  const selected = selection.main;
-  return {
-    start: doc.lineAt(selected.empty ? fallback : selected.from).number,
-    end: doc.lineAt(selected.empty ? fallback : Math.max(selected.from, selected.to - 1)).number,
-  };
+  if (position === undefined && !selection.main.empty) {
+    const { from, to } = selection.main;
+    return { from, to, doc };
+  }
+  const line = doc.lineAt(position ?? selection.main.from);
+  return { from: line.from, to: line.to, doc };
 }
 
 function showLine(view: EditorView, requested: number) {
@@ -84,6 +80,18 @@ export function ScopefoldEditor(props: Props) {
   const current = useRef(props);
   current.current = props;
   const lineEnding = useRef("\n");
+  const [selection, setSelection] = useState<CommentAnchor>();
+  const [draft, setDraft] = useState<CommentAnchor>();
+  const layer = useRef<HTMLDivElement>(null);
+
+  const openComment = useCallback((editor: EditorView, position?: number) => {
+    const anchor = commentAnchor(editor, position);
+    if (position !== undefined || editor.state.selection.main.empty) {
+      editor.dispatch({ selection: { anchor: anchor.from, head: anchor.to } });
+    }
+    setDraft(anchor);
+    setSelection(undefined);
+  }, []);
   const wrap = useMemo(() => new Compartment(), []);
   const parser = useRef<Parameters<typeof setScopefoldParser.of>[0] | null>(null);
   const extensions = useMemo(
@@ -94,38 +102,28 @@ export function ScopefoldEditor(props: Props) {
       lineNumbers(),
       search(),
       highlightSelectionMatches(),
-      editingFocused,
-      EditorView.focusChangeEffect.of((_state, focused) => commentFocus.of(focused)),
-      showTooltip.compute(["selection", editingFocused], (state) => {
-        const selection = state.selection.main;
-        if (!state.field(editingFocused) || selection.empty) return null;
-        return {
-          pos: selection.from,
-          above: true,
-          create(editor) {
-            const button = editor.dom.ownerDocument.createElement("button");
-            button.type = "button";
-            button.className = "scopefold-selection-comment";
-            button.textContent = "Comment";
-            button.setAttribute("aria-label", "Comment on selection");
-            button.addEventListener("mousedown", (event) => event.preventDefault());
-            button.addEventListener("click", () => {
-              const range = commentRange(editor);
-              editor.dispatch({ selection: { anchor: editor.state.selection.main.from } });
-              editor.contentDOM.blur();
-              current.current.onComment(range);
-            });
-            return { dom: button };
-          },
-        };
-      }),
       keymap.of([
         {
           key: "Mod-Alt-m",
           run(editor) {
-            const range = commentRange(editor);
-            editor.contentDOM.blur();
-            current.current.onComment(range);
+            openComment(editor);
+            return true;
+          },
+        },
+        {
+          key: "Tab",
+          run() {
+            const button = layer.current?.querySelector("button");
+            if (!button) return false;
+            button.focus({ preventScroll: true });
+            return true;
+          },
+        },
+        {
+          key: "Escape",
+          run() {
+            if (!layer.current) return false;
+            setSelection(undefined);
             return true;
           },
         },
@@ -141,15 +139,23 @@ export function ScopefoldEditor(props: Props) {
         domEventHandlers: {
           mousedown(editor, block, event) {
             if ((event as MouseEvent).button !== 0) return false;
-            const range = commentRange(editor, block.from);
-            editor.contentDOM.blur();
-            current.current.onComment(range);
+            event.preventDefault();
+            openComment(editor, block.from);
             return true;
           },
         },
       }),
       EditorView.updateListener.of((update) => {
+        if (update.selectionSet || update.focusChanged || update.docChanged) {
+          const { view, state } = update;
+          if (view.hasFocus && !state.selection.main.empty) {
+            setSelection(commentAnchor(view));
+          } else if (!layer.current?.contains(view.dom.ownerDocument.activeElement)) {
+            setSelection(undefined);
+          }
+        }
         if (!update.docChanged) return;
+        setDraft(undefined);
         const text = update.state.doc.toString().replaceAll("\n", lineEnding.current);
         current.current.onChange(text, (line) => {
           const old = update.startState.doc.line(
@@ -159,7 +165,7 @@ export function ScopefoldEditor(props: Props) {
         });
       }),
     ],
-    [],
+    [openComment],
   );
 
   function stateFor(text: string) {
@@ -209,6 +215,8 @@ export function ScopefoldEditor(props: Props) {
     if (!editor || normalize(props.contents) === editor.state.doc.toString()) return;
     // An external reload begins a fresh undo history, so undo cannot write the old disk revision back.
     const hadFocus = editor.hasFocus;
+    setDraft(undefined);
+    setSelection(undefined);
     const scrollTop = editor.scrollDOM.scrollTop;
     editor.setState(stateFor(props.contents));
     if (parser.current) editor.dispatch({ effects: setScopefoldParser.of(parser.current) });
@@ -240,5 +248,42 @@ export function ScopefoldEditor(props: Props) {
     if (view.current && props.revealLine !== null) showLine(view.current, props.revealLine);
   }, [props.revealLine, props.revealRequestId]);
 
-  return <div ref={parent} className="scopefold-source-editor min-h-0 flex-1" />;
+  const anchor = draft ?? selection;
+  const editor = view.current;
+  const close = (restoreFocus: boolean) => {
+    setDraft(undefined);
+    setSelection(undefined);
+    if (draft && editor && draft.doc === editor.state.doc) {
+      editor.dispatch({ selection: { anchor: editor.state.selection.main.head } });
+      if (restoreFocus) editor.focus();
+    } else if (restoreFocus) editor?.focus();
+  };
+
+  return (
+    <>
+      <div
+        ref={parent}
+        className="scopefold-source-editor min-h-0 flex-1"
+        data-comment-open={draft ? "" : undefined}
+      />
+      {editor && anchor && anchor.doc === editor.state.doc && (
+        <ScopefoldCommentPopover
+          editor={editor}
+          anchor={anchor}
+          draft={Boolean(draft)}
+          layer={layer}
+          speech={props.commentSpeech}
+          onOpen={() => openComment(editor)}
+          onClose={close}
+          onPost={(text) => {
+            props.onComment({
+              start: anchor.doc.lineAt(anchor.from).number,
+              end: anchor.doc.lineAt(Math.max(anchor.from, anchor.to - 1)).number,
+            }, text);
+            close(true);
+          }}
+        />
+      )}
+    </>
+  );
 }

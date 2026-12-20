@@ -1,8 +1,9 @@
 import { EditorView } from "@codemirror/view";
 import { expect, it, vi } from "vite-plus/test";
-import { userEvent } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
+import appCss from "~/index.css?inline";
 import { ScopefoldEditor } from "./ScopefoldEditor";
 
 it("keeps the source available to copy and save while a range is folded", async () => {
@@ -103,11 +104,25 @@ it("routes an active guide under the code before its opening bracket", async () 
   expect(bottom).toBeGreaterThan(bridge!);
 });
 
-it("offers Comment beside a selection and passes the selected lines to the draft", async () => {
+it("opens an anchored comment with a readable selection on a dark code surface", async () => {
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+
   const contents = '{\n  "one": 1,\n  "two": 2\n}\n';
   const onComment = vi.fn();
   await using screen = await render(
-    <div style={{ height: 360, display: "flex", flexDirection: "column" }}>
+    <div
+      style={{
+        marginTop: 160,
+        height: 360,
+        display: "flex",
+        flexDirection: "column",
+        "--code-background": "#0e132b",
+        "--code-foreground": "#a8ff48",
+      } as React.CSSProperties}
+    >
       <ScopefoldEditor
         contents={contents}
         language="json"
@@ -126,13 +141,49 @@ it("offers Comment beside a selection and passes the selected lines to the draft
   const editor = EditorView.findFromDOM(
     screen.container.querySelector<HTMLElement>(".cm-content")!,
   )!;
-  editor.dispatch({
-    selection: { anchor: editor.state.doc.line(2).from, head: editor.state.doc.line(4).from },
-  });
-  const action = screen.getByRole("button", { name: "Comment on selection" });
+  const selection = { anchor: editor.state.doc.line(2).from, head: editor.state.doc.line(4).from };
+  const select = () => act(() => editor.dispatch({ selection }));
+  await select();
+  const action = page.getByRole("toolbar", { name: "Selection actions" }).getByRole("button", { name: "Comment" });
   await expect.element(action).toBeVisible();
+  expect(action.element().querySelector("svg")).not.toBeNull();
   expect(onComment).not.toHaveBeenCalled();
+
+  const highlight = editor.dom.querySelector(".cm-selectionBackground")!;
+  const pixels = document.createElement("canvas").getContext("2d")!;
+  const luminance = (color: string) => {
+    pixels.fillStyle = color;
+    pixels.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = Array.from(pixels.getImageData(0, 0, 1, 1).data, (value) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red! + 0.7152 * green! + 0.0722 * blue!;
+  };
+  const contrast = (foreground: string) =>
+    (luminance(foreground) + 0.05) / (luminance(getComputedStyle(highlight).backgroundColor) + 0.05);
+  expect(contrast("#a8ff48")).toBeGreaterThanOrEqual(4.5);
+  expect(contrast("#7c9aff")).toBeGreaterThanOrEqual(4.5);
+  expect(contrast("#399764")).toBeGreaterThanOrEqual(4.5);
+
   await action.click();
-  expect(onComment).toHaveBeenCalledExactlyOnceWith({ start: 2, end: 3 });
+  const dialog = page.getByRole("dialog", { name: "Comment on selection" });
+  const input = dialog.getByRole("textbox", { name: "Comment" });
+  await expect.element(dialog).toBeVisible();
+  await expect.element(input).toHaveFocus();
   await expect.element(action).not.toBeInTheDocument();
+  expect(editor.state.selection.main).toMatchObject({ from: selection.anchor, to: selection.head });
+  expect(contrast("#399764")).toBeGreaterThanOrEqual(4.5);
+  const selectedRow = editor.coordsAtPos(selection.anchor, 1)!;
+  expect(Math.abs(dialog.element().getBoundingClientRect().bottom - selectedRow.top)).toBeLessThan(12);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(onComment).not.toHaveBeenCalled();
+
+  await select();
+  await action.click();
+  await input.fill("Use clearer names.");
+  await dialog.getByRole("button", { name: "Post comment" }).click();
+  expect(onComment).toHaveBeenCalledExactlyOnceWith({ start: 2, end: 3 }, "Use clearer names.");
+  await expect.element(dialog).not.toBeInTheDocument();
 });

@@ -66,7 +66,112 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
        editedContents === null &&
        normalizeLineBreaks(file.contents) === normalizeLineBreaks(externalFile.contents)
      ) {
-@@ -1175,6 +1186,69 @@
+@@ -1067,24 +1078,26 @@
+     });
+   };
+
++  const attachComment = (entry: FileCommentAnnotationEntry, text: string) => {
++    addReviewComment(
++      composerDraftTarget,
++      buildFileReviewComment({
++        id: entry.id,
++        filePath: relativePath,
++        startLine: entry.startLine,
++        endLine: entry.endLine,
++        text,
++        contents: editedContents ?? contents,
++      }),
++    );
++  };
++
+   const submitAnnotationEntry = (entryId: string, text: string) => {
+     setSelectedRange(null);
+     const entry = lineAnnotations
+       .flatMap((annotation) => annotation.metadata.entries)
+       .find((candidate) => candidate.id === entryId);
+-    if (entry) {
+-      addReviewComment(
+-        composerDraftTarget,
+-        buildFileReviewComment({
+-          id: entry.id,
+-          filePath: relativePath,
+-          startLine: entry.startLine,
+-          endLine: entry.endLine,
+-          text,
+-          contents,
+-        }),
+-      );
+-    }
++    if (entry) attachComment(entry, text);
+     setLineAnnotations((current) =>
+       current.map((annotation) => ({
+         ...annotation,
+@@ -1099,17 +1112,8 @@
+     );
+   };
+
+-  const beginComment = (range: SelectedLineRange) => {
+-    editorRef.current?.setSelections([]);
+-    editorRef.current?.blur();
+-    const { startLine, endLine } = normalizeFileCommentRange(range);
+-    const draftEntry: FileCommentAnnotationEntry = {
+-      id: nextFileCommentId(),
+-      kind: "draft",
+-      startLine,
+-      endLine,
+-      text: "",
+-    };
++  const addAnnotationEntry = (entry: FileCommentAnnotationEntry) => {
++    const { endLine } = entry;
+     setLineAnnotations((current) => {
+       const withoutDraft = current.flatMap((annotation) => {
+         const entries = annotation.metadata.entries.filter((entry) => entry.kind !== "draft");
+@@ -1123,7 +1127,7 @@
+           ...withoutDraft,
+           {
+             lineNumber: endLine,
+-            metadata: { entries: [draftEntry] },
++            metadata: { entries: [entry] },
+           },
+         ];
+       }
+@@ -1131,12 +1135,34 @@
+         index === existingIndex
+           ? {
+               ...annotation,
+-              metadata: { entries: [...annotation.metadata.entries, draftEntry] },
++              metadata: { entries: [...annotation.metadata.entries, entry] },
+             }
+           : annotation,
+       );
+     });
+   };
++
++  const beginComment = (range: SelectedLineRange) => {
++    editorRef.current?.setSelections([]);
++    editorRef.current?.blur();
++    addAnnotationEntry({
++      id: nextFileCommentId(),
++      kind: "draft",
++      ...normalizeFileCommentRange(range),
++      text: "",
++    });
++  };
++
++  const postScopefoldComment = (range: SelectedLineRange, text: string) => {
++    const entry: FileCommentAnnotationEntry = {
++      id: nextFileCommentId(),
++      kind: "comment",
++      ...normalizeFileCommentRange(range),
++      text,
++    };
++    attachComment(entry, text);
++    addAnnotationEntry(entry);
++  };
+   const hasOpenCommentForm = lineAnnotations.some((annotation) =>
+     annotation.metadata.entries.some((entry) => entry.kind === "draft"),
+   );
+@@ -1175,6 +1201,74 @@
      });
    };
  
@@ -117,7 +222,12 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +          revealRequestId={revealRequestId}
 +          wordWrap={wordWrap}
 +          onEditorChange={onEditorChange}
-+          onComment={beginComment}
++          onComment={postScopefoldComment}
++          commentSpeech={{
++            environmentId,
++            projectId,
++            ownerKey: JSON.stringify([environmentId, composerDraftTarget, relativePath, "scopefold"]),
++          }}
 +          onChange={(nextContents, mapLine) => handleEditChange({
 +            file: { ...externalFile, contents: nextContents },
 +            lineAnnotations: lineAnnotations.map((annotation) => ({
@@ -136,7 +246,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
    return (
      <EditProvider createEditor={createFileEditor}>
        <div ref={surfaceRef} className="flex min-h-0 flex-1">
-@@ -1206,37 +1280,7 @@
+@@ -1206,37 +1300,7 @@
              }}
              selectedLines={selectedRange}
              lineAnnotations={lineAnnotations}
@@ -175,7 +285,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
              className="min-h-full"
            />
          </Virtualizer>
-@@ -1515,6 +1559,9 @@
+@@ -1515,6 +1579,9 @@
      !renderMermaid &&
      !(isMarkdown && renderMarkdown) &&
      !(tableDelimiter && renderTable);
@@ -185,7 +295,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
    const copyableContents =
      previewPath !== null &&
      !isMedia &&
-@@ -1547,7 +1594,7 @@
+@@ -1547,7 +1614,7 @@
    });
    const isCopied = hasCopied && copiedPath === previewPath;
    const contentFocusRef = useRef<HTMLDivElement>(null);
@@ -194,7 +304,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
    const focusEditorFromContent = () => {
      const editor = fileEditorRef.current;
      if (!editor || document.activeElement !== contentFocusRef.current) return;
-@@ -1560,7 +1607,7 @@
+@@ -1560,7 +1627,7 @@
          : { preventScroll: true, lineNumber: revealLine ?? "first-visible" },
      );
    };
@@ -203,7 +313,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
      fileEditorRef.current = editor;
      focusEditorFromContent();
    };
-@@ -2013,7 +2060,14 @@
+@@ -2013,7 +2080,14 @@
                <Spinner size="lg" />
              </div>
            ) : relativePath && file.data ? (
@@ -219,7 +329,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
                <Suspense fallback={<FileSurfaceLoading />}>
                  <MermaidFilePreview text={file.data.contents} />
                </Suspense>
-@@ -2063,6 +2117,7 @@
+@@ -2063,6 +2137,7 @@
                    composerDraftTarget={composerDraftTarget}
                    contents={file.data.contents}
                    resolvedTheme={resolvedTheme}
