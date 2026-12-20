@@ -104,7 +104,8 @@
 }
 
 .bracket-guide-block .bracket-lines .bracket-child {
-  opacity: 0.65;
+  stroke-width: 1.15;
+  opacity: 0.4;
 }
 
 .bracket-guide-block .bracket-lines .bracket-inline-active {
