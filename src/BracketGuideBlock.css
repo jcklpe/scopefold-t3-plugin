@@ -167,3 +167,12 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.bracket-guide-block [data-fold-expand] {
+  cursor: pointer;
+}
+
+.bracket-guide-block .bracket-fold-placeholder:focus-visible {
+  outline: 1px solid var(--bracket-color);
+  border-radius: 4px;
+}

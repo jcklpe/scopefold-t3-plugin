@@ -192,3 +192,79 @@ it("animates the real rows and moves the following lines in both directions", as
   expect(reduceMotion).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
   expect(root.querySelector("[data-fold-row-motion]")).toBeNull();
 });
+
+it("copies hidden source within the exact selection and keeps a text drag from opening the fold", async () => {
+  const code = '{\n    "slots": [\n        {\n            "items": [\n                [10, 20],\n                ["Spare"]\n            ],\n            "note": "Keep [brackets] inside strings"\n        }\n    ]\n}';
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```json\n" + code + "\n```"} />,
+    { router: false },
+  );
+  await screen.getByRole("button", { name: "Fold { on line 3" }).click();
+  const placeholder = screen.getByRole("button", { name: "Expand folded code" });
+  await expect.element(placeholder).toBeVisible();
+  const root = document.querySelector(".bracket-source")!;
+  const open = root.querySelector<HTMLElement>('[data-fold-expand] [data-bracket-glyph="open"]')!;
+  const close = root.querySelector<HTMLElement>('[data-fold-expand] [data-bracket-glyph="close"]')!;
+  const selection = document.getSelection()!;
+  const range = document.createRange();
+  range.setStart(open.firstChild!, 0);
+  range.setEnd(close.firstChild!, 1);
+  selection.removeAllRanges();
+  selection.addRange(range);
+
+  try {
+    expect(selection.toString()).toBe("{…}");
+    root.querySelector<HTMLElement>(".bracket-ellipsis")!.click();
+    await expect.element(placeholder).toBeVisible();
+    const data = new DataTransfer();
+    const copied = document.body.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: data }));
+    expect(copied).toBe(false);
+    expect(data.getData("text/plain")).toBe(code.slice(code.indexOf("        {") + 8, code.indexOf("        }") + 9));
+  } finally {
+    selection.removeAllRanges();
+  }
+
+  const row = open.closest("[data-bracket-row]")!.querySelector("[data-bracket-text]")!;
+  range.selectNodeContents(row);
+  selection.addRange(range);
+  try {
+    const data = new DataTransfer();
+    document.body.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: data }));
+    expect(data.getData("text/plain")).toBe(code.slice(code.indexOf("        {"), code.indexOf("        }") + 9));
+  } finally {
+    selection.removeAllRanges();
+  }
+
+  const sourceRows = root.querySelectorAll("[data-bracket-text]");
+  range.setStart(sourceRows[1]!, 0);
+  range.setEnd(sourceRows[3]!, sourceRows[3]!.childNodes.length);
+  selection.addRange(range);
+  try {
+    const data = new DataTransfer();
+    document.body.dispatchEvent(new ClipboardEvent("copy", { bubbles: true, cancelable: true, clipboardData: data }));
+    expect(data.getData("text/plain")).toBe(code.slice(code.indexOf('    "slots"'), code.lastIndexOf("\n}")));
+  } finally {
+    selection.removeAllRanges();
+  }
+});
+
+it("opens a fold from either bracket or the ellipsis", async () => {
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```json\n" + json + "\n```"} />,
+    { router: false },
+  );
+  const root = document.querySelector(".bracket-source")!;
+  for (const selector of [
+    '[data-fold-expand] [data-bracket-glyph="open"]',
+    '[data-fold-expand] [data-bracket-glyph="close"]',
+    ".bracket-ellipsis",
+  ]) {
+    const fold = screen.getByRole("button", { name: "Fold [ on line 4" });
+    await fold.click();
+    await expect.element(screen.getByRole("button", { name: "Expand folded code" })).toBeVisible();
+    const target = root.querySelector<HTMLElement>(selector)!;
+    expect(getComputedStyle(target).cursor).toBe("pointer");
+    target.click();
+    await expect.element(fold).toBeVisible();
+  }
+});

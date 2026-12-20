@@ -1,4 +1,4 @@
-import { Fragment, use, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { use, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { createGlyphMeasurer } from "./glyphMetrics";
 import { getBracketLanguage } from "./languages";
@@ -131,7 +131,7 @@ function textStyle(token: CodeToken | undefined): CSSProperties | undefined {
   };
 }
 
-function renderRange(code: string, pieces: readonly Piece[], range: CodeRange) {
+function renderRange(code: string, pieces: readonly Piece[], range: CodeRange, folded: ReadonlySet<number>) {
   let low = 0;
   let high = pieces.length;
   while (low < high) {
@@ -147,13 +147,18 @@ function renderRange(code: string, pieces: readonly Piece[], range: CodeRange) {
     const value = code.slice(start, Math.min(piece.end, range.end));
     if (!piece.pair) {
       output.push(piece.token ? <span key={start} style={textStyle(piece.token)}>{value}</span>
-        : <Fragment key={start}>{value}</Fragment>);
+        : value);
       continue;
     }
     const pair = piece.pair;
     const glyphIndex = value.search(/[()[\]{}]/);
     output.push(
-      <span key={start} data-pair={pair.open.start} style={{ color: pair.color }}>
+      <span
+        key={start}
+        data-pair={pair.open.start}
+        data-fold-expand={folded.has(pair.open.start) ? pair.open.start : undefined}
+        style={{ color: pair.color }}
+      >
         {pair.multiline && glyphIndex >= 0 ? <>
           {value.slice(0, glyphIndex)}
           <span className="bracket-glyph" data-pair={pair.open.start} data-bracket-glyph={piece.side}>
@@ -165,6 +170,42 @@ function renderRange(code: string, pieces: readonly Piece[], range: CodeRange) {
     );
   }
   return output;
+}
+
+function selectedFoldSource(container: HTMLElement, code: string) {
+  const selection = container.ownerDocument.getSelection();
+  if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return;
+  const selected = selection.getRangeAt(0);
+  if (!container.contains(selected.startContainer) || !container.contains(selected.endContainer)) return;
+
+  let first: number | undefined;
+  let last: number | undefined;
+  let includesFold = false;
+  for (const part of container.querySelectorAll<HTMLElement>("[data-bracket-copy-start]")) {
+    if (!selected.intersectsNode(part)) continue;
+    const contents = document.createRange();
+    contents.selectNodeContents(part);
+    const length = part.textContent?.length ?? 0;
+    function offset(node: Node, index: number) {
+      const side = contents.comparePoint(node, index);
+      if (side < 0) return 0;
+      if (side > 0) return length;
+      const prefix = contents.cloneRange();
+      prefix.setEnd(node, index);
+      return prefix.toString().length;
+    }
+
+    const start = offset(selected.startContainer, selected.startOffset);
+    const end = offset(selected.endContainer, selected.endOffset);
+    if (start >= end) continue;
+    const sourceStart = Number(part.dataset.bracketCopyStart);
+    const foldEnd = part.dataset.bracketCopyFoldEnd;
+    first ??= sourceStart + (foldEnd === undefined ? start : 0);
+    last = foldEnd === undefined ? sourceStart + end : Number(foldEnd);
+    includesFold ||= foldEnd !== undefined;
+  }
+
+  if (includesFold && first !== undefined && last !== undefined) return code.slice(first, last);
 }
 
 function indentation(prefix: string) {
@@ -292,6 +333,21 @@ function BracketSource({ code, pairs, tokens, styled }: {
     };
   }, [rows]);
 
+  useLayoutEffect(() => {
+    const node = element.current;
+    if (!node || folded.size === 0) return;
+    const doc = node.ownerDocument;
+    function copy(event: ClipboardEvent) {
+      if (!node || event.defaultPrevented || !event.clipboardData) return;
+      const text = selectedFoldSource(node, code);
+      if (text === undefined) return;
+      event.clipboardData.setData("text/plain", text);
+      event.preventDefault();
+    }
+    doc.addEventListener("copy", copy, true);
+    return () => doc.removeEventListener("copy", copy, true);
+  }, [code, folded]);
+
   function toggle(pair: BracketPair) {
     const previous = foldMotion.current;
     previous?.cancel();
@@ -333,6 +389,12 @@ function BracketSource({ code, pairs, tokens, styled }: {
             draw();
           }}
           onPointerLeave={() => { hovered.current = null; draw(); }}
+          onClick={event => {
+            if (!(event.target instanceof Element) || !event.currentTarget.ownerDocument.getSelection()?.isCollapsed) return;
+            const target = event.target.closest<HTMLElement>("[data-fold-expand]");
+            const pair = target && openings.find(item => item.open.start === Number(target.dataset.foldExpand));
+            if (pair && folded.has(pair.open.start)) toggle(pair);
+          }}
           onBlur={event => {
             if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
             focused.current = null;
@@ -377,12 +439,27 @@ function BracketSource({ code, pairs, tokens, styled }: {
                           key={part.fold.open.end}
                           className="bracket-fold-placeholder"
                           data-pair={part.fold.open.start}
+                          data-fold-expand={part.fold.open.start}
+                          data-bracket-copy-start={part.fold.open.end}
+                          data-bracket-copy-fold-end={part.fold.close.start}
                           data-thread-find-ignore=""
+                          role="button"
+                          tabIndex={0}
+                          aria-expanded={false}
+                          aria-label="Expand folded code"
+                          onKeyDown={event => {
+                            if (event.key !== "Enter" && event.key !== " ") return;
+                            event.preventDefault();
+                            event.currentTarget.closest("[data-bracket-row]")?.querySelector<HTMLButtonElement>(
+                              `button[data-pair="${part.fold.open.start}"]`,
+                            )?.focus({ preventScroll: true });
+                            toggle(part.fold);
+                          }}
                           style={{ "--bracket-color": part.fold.color } as CSSProperties}
                         >
-                          <span className="bracket-ellipsis" aria-label="Folded code">…</span>
+                          <span className="bracket-ellipsis">…</span>
                         </span>
-                      : <Fragment key={part.start}>{renderRange(code, pieces, part)}</Fragment>)}
+                      : <span key={part.start} data-bracket-copy-start={part.start}>{renderRange(code, pieces, part, folded)}</span>)}
                   </span>
                 </span>
               );
