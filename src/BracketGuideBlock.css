@@ -77,6 +77,22 @@
   outline: 1px solid currentColor;
 }
 
+.bracket-guide-block .bracket-fold-placeholder {
+  display: inline-block;
+  padding-inline: 0.16ch;
+  transition: padding-inline 130ms ease-out;
+}
+
+.bracket-guide-block .bracket-fold-placeholder[data-active] {
+  padding-inline: 0.55ch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bracket-guide-block .bracket-fold-placeholder {
+    transition: none;
+  }
+}
+
 .bracket-guide-block .bracket-ellipsis {
   color: var(--bracket-color);
   border: 1px solid color-mix(in srgb, currentColor 44%, transparent);

@@ -1,4 +1,4 @@
-import { createGlyphMeasurer } from "./glyphMetrics";
+import type { createGlyphMeasurer } from "./glyphMetrics";
 import { isDescendant, type BracketPair } from "./model";
 
 interface PositionedGlyph {
@@ -16,7 +16,7 @@ interface PositionedPair {
   close: PositionedGlyph;
   rail: number;
   width: number;
-  folded: boolean;
+  placeholder?: HTMLElement | undefined;
   startsLine: boolean;
 }
 
@@ -52,9 +52,13 @@ function measureGlyph(glyph: HTMLElement, origin: DOMRect, measureInk: ReturnTyp
   };
 }
 
-export function bracketLayout(container: HTMLElement, surface: SVGSVGElement, pairs: readonly BracketPair[]) {
+export function bracketLayout(
+  container: HTMLElement,
+  surface: SVGSVGElement,
+  pairs: readonly BracketPair[],
+  measureInk: ReturnType<typeof createGlyphMeasurer>,
+) {
   const origin = surface.getBoundingClientRect();
-  const measureInk = createGlyphMeasurer();
   const byId = new Map(pairs.map(pair => [pair.open.start, pair]));
   const glyphs = new Map<number, { open?: HTMLElement; close?: HTMLElement }>();
   for (const element of container.querySelectorAll<HTMLElement>("[data-bracket-glyph]")) {
@@ -64,6 +68,8 @@ export function bracketLayout(container: HTMLElement, surface: SVGSVGElement, pa
     else entry.close = element;
     glyphs.set(id, entry);
   }
+  const placeholders = new Map(Array.from(container.querySelectorAll<HTMLElement>(".bracket-fold-placeholder"),
+    element => [Number(element.dataset.pair), element]));
   const positioned: PositionedPair[] = [];
   for (const button of container.querySelectorAll<HTMLButtonElement>(".bracket-fold")) {
     const id = Number(button.dataset.pair);
@@ -80,7 +86,7 @@ export function bracketLayout(container: HTMLElement, surface: SVGSVGElement, pa
     positioned.push({
       pair, open, close, rail,
       width: cells * (indent === 0 ? 5.4 : 4),
-      folded: button.getAttribute("aria-expanded") === "false",
+      placeholder: placeholders.get(id),
       startsLine: button.dataset.startsLine === "true",
     });
   }
@@ -101,20 +107,20 @@ export function bracketLayout(container: HTMLElement, surface: SVGSVGElement, pa
       const rect = row.getBoundingClientRect();
       const top = rect.top - origin.top;
       const bottom = rect.bottom - origin.top;
-      const cuts = [...new Set([top, bottom, ...live.filter(entry => entry.close.row === row && !entry.folded)
+      const cuts = [...new Set([top, bottom, ...live.filter(entry => entry.close.row === row && !entry.placeholder)
         .map(entry => Math.max(top, Math.min(bottom, entry.close.bottom)))])].sort((a, b) => a - b);
       for (let index = 1; index < cuts.length; index++) {
         const from = cuts[index - 1]!;
         const to = cuts[index]!;
-        const layers = live.filter(entry => (entry.open.row !== row || entry.startsLine || entry.folded) &&
-          (entry.close.row !== row || entry.folded || from < entry.close.bottom));
+        const layers = live.filter(entry => (entry.open.row !== row || entry.startsLine || entry.placeholder) &&
+          (entry.close.row !== row || entry.placeholder || from < entry.close.bottom));
         const closing = live.findLast(entry => entry.close.row === row);
         const opening = live.findLast(entry => entry.open.row === row && entry.startsLine);
         layers.forEach((entry, layer) => {
           const next = layers[layer + 1];
           let right = next?.rail ?? entry.rail + entry.width;
           if (!next && closing) {
-            right = closing.folded || from < closing.close.bottom ? closing.close.edge : closing.rail;
+            right = closing.placeholder || from < closing.close.bottom ? closing.close.edge : closing.rail;
           } else if (!next && opening) {
             right = opening.open.edge;
           }
@@ -142,13 +148,14 @@ export function paintTints(layer: SVGSVGElement, layout: BracketLayout) {
 export function paintGuides(layer: SVGSVGElement, layout: BracketLayout, id: number | null) {
   const parent = layout.positioned.find(entry => entry.pair.open.start === id)?.pair;
   const paths: SVGPathElement[] = [];
-  for (const { pair, open, close, rail, folded } of layout.positioned) {
+  for (const { pair, open, close, rail, placeholder } of layout.positioned) {
     const active = pair.open.start === id;
-    open.element.toggleAttribute("data-bracket-emphasized", active && folded);
-    close.element.toggleAttribute("data-bracket-emphasized", active && folded);
+    placeholder?.toggleAttribute("data-active", active);
+    open.element.toggleAttribute("data-bracket-emphasized", active && Boolean(placeholder));
+    close.element.toggleAttribute("data-bracket-emphasized", active && Boolean(placeholder));
     const top = open.bottom;
     const bottom = close.bottom;
-    if (!folded && bottom > top) {
+    if (!placeholder && bottom > top) {
       const child = parent && isDescendant(parent, pair);
       const radius = Math.min(2, (bottom - top) / 4);
       const start = Math.min(top + 3, bottom);

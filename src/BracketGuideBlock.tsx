@@ -1,5 +1,6 @@
 import { Fragment, use, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+import { createGlyphMeasurer } from "./glyphMetrics";
 import { getBracketLanguage } from "./languages";
 import { bracketLayout, paintGuides, paintTints, scopeAt, type BracketLayout } from "./layout";
 import {
@@ -201,15 +202,17 @@ function BracketSource({ code, pairs, tokens, styled }: {
     const node = element.current;
     if (!node) return;
     let disposed = false;
+    let measureInk = createGlyphMeasurer();
     const measure = () => {
       if (disposed || !tints.current) return;
-      const nextLayout = bracketLayout(node, tints.current, pairs);
+      const nextLayout = bracketLayout(node, tints.current, pairs, measureInk);
       layout.current = nextLayout;
       paintTints(tints.current, nextLayout);
       draw();
     };
     const observer = new ResizeObserver(measure);
     observer.observe(node);
+    for (const placeholder of node.querySelectorAll(".bracket-fold-placeholder")) observer.observe(placeholder);
     const root = document.documentElement;
     const fontSettings = () => [root.style.getPropertyValue("--font-mono"), root.style.getPropertyValue("--font-size-code"), root.dataset.themeId].join("|");
     let settings = fontSettings();
@@ -220,14 +223,19 @@ function BracketSource({ code, pairs, tokens, styled }: {
       measure();
     });
     appearance.observe(root, { attributes: true, attributeFilter: ["style", "data-theme-id"] });
-    document.fonts.addEventListener("loadingdone", measure);
-    void document.fonts.ready.then(measure);
+    const fontsReady = () => {
+      if (disposed) return;
+      measureInk = createGlyphMeasurer();
+      measure();
+    };
+    document.fonts.addEventListener("loadingdone", fontsReady);
+    void document.fonts.ready.then(fontsReady);
     measure();
     return () => {
       disposed = true;
       observer.disconnect();
       appearance.disconnect();
-      document.fonts.removeEventListener("loadingdone", measure);
+      document.fonts.removeEventListener("loadingdone", fontsReady);
     };
   }, [pairs, rows]);
 
@@ -282,22 +290,25 @@ function BracketSource({ code, pairs, tokens, styled }: {
                         data-starts-line={prefix.trim().length === 0}
                         data-thread-find-ignore=""
                         style={{ "--bracket-indent": indent, "--bracket-color": pair.color } as CSSProperties}
-                        onFocus={() => { focused.current = pair.open.start; draw(); }}
+                        onFocus={event => {
+                          focused.current = event.currentTarget.matches(":focus-visible") ? pair.open.start : null;
+                          draw();
+                        }}
                         onClick={() => toggle(pair)}
                       />
                     );
                   })}
                   <span data-bracket-text="">
                     {row.parts.map(part => "fold" in part
-                      ? <Fragment key={part.fold.open.end}>
-                          {" "}<span
-                            className="bracket-ellipsis"
-                            data-pair={part.fold.open.start}
-                            data-thread-find-ignore=""
-                            aria-label="Folded code"
-                            style={{ "--bracket-color": part.fold.color } as CSSProperties}
-                          >…</span>{" "}
-                        </Fragment>
+                      ? <span
+                          key={part.fold.open.end}
+                          className="bracket-fold-placeholder"
+                          data-pair={part.fold.open.start}
+                          data-thread-find-ignore=""
+                          style={{ "--bracket-color": part.fold.color } as CSSProperties}
+                        >
+                          <span className="bracket-ellipsis" aria-label="Folded code">…</span>
+                        </span>
                       : <Fragment key={part.start}>{renderRange(code, pieces, part)}</Fragment>)}
                   </span>
                 </span>

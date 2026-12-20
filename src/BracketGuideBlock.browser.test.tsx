@@ -15,7 +15,7 @@ it("folds inline, preserves the closing punctuation, and copies the original sou
   await fold.click();
   const block = document.querySelector(".bracket-guide-block")!;
   const row = [...block.querySelectorAll("[data-bracket-row]")].find(node => node.textContent?.includes('"one"'))!;
-  expect(row.textContent?.trim()).toBe('"one": { … },');
+  expect(row.textContent?.trim()).toBe('"one": {…},');
   expect(block.textContent).not.toContain("[literal]");
   expect(block.textContent).toContain('"two"');
   using clipboard = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
@@ -128,4 +128,25 @@ it("joins the native bracket glyphs and remeasures them after a font change", as
     appearance.setProperty("--font-mono", previousFamily);
     appearance.setProperty("--font-size-code", previousSize);
   }
+});
+
+it("gives the folded placeholder more room on hover, then returns to its resting width", async () => {
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```json\n" + json + "\n```"} />,
+    { router: false },
+  );
+  await screen.getByRole("button", { name: "Fold [ on line 4" }).click();
+  const root = document.querySelector(".bracket-source")!;
+  const placeholder = root.querySelector<HTMLElement>(".bracket-fold-placeholder")!;
+  const end = root.querySelector<HTMLElement>(`[data-bracket-glyph="close"][data-pair="${placeholder.dataset.pair}"]`)!;
+  const leftEdge = () => end.getBoundingClientRect().left;
+  const exit = () => root.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
+
+  exit();
+  await vi.waitFor(() => expect(parseFloat(getComputedStyle(placeholder).paddingLeft)).toBeLessThan(2));
+  const rest = leftEdge();
+  placeholder.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
+  await vi.waitFor(() => expect(leftEdge()).toBeGreaterThan(rest + 3));
+  exit();
+  await vi.waitFor(() => expect(leftEdge()).toBeLessThan(rest + 0.5));
 });
