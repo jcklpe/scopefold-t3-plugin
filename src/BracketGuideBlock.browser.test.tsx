@@ -1,0 +1,56 @@
+import { expect, it, vi } from "vite-plus/test";
+
+import { render } from "../../../test/render";
+import "../../index.css";
+import ChatMarkdown from "../ChatMarkdown";
+
+const json = '{\n  "one": {\n    "bracket": "[literal]",\n    "values": [\n      1,\n      2\n    ]\n  },\n  "two": {\n    "values": [\n      3\n    ]\n  }\n}';
+
+it("folds inline, preserves the closing punctuation, and copies the original source", async () => {
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```json\n" + json + "\n```"} />,
+    { router: false },
+  );
+  const fold = screen.getByRole("button", { name: "Fold { on line 2" });
+  await fold.click();
+  const block = document.querySelector(".bracket-guide-block")!;
+  const row = [...block.querySelectorAll("[data-bracket-row]")].find(node => node.textContent?.includes('"one"'))!;
+  expect(row.textContent?.trim()).toBe('"one": { … },');
+  expect(block.textContent).not.toContain("[literal]");
+  expect(block.textContent).toContain('"two"');
+  using clipboard = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  await screen.getByRole("button", { name: "Copy code" }).click();
+  await vi.waitFor(() => expect(clipboard).toHaveBeenCalledWith(json));
+  await screen.getByRole("button", { name: "Expand { on line 2" }).click();
+  expect(block.textContent).toContain("[literal]");
+  expect(block.querySelectorAll(".bracket-fold")).toHaveLength(5);
+});
+
+it("uses the indent band under the pointer on the same line", async () => {
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```json\n" + json + "\n```"} />,
+    { router: false },
+  );
+  const fold = screen.getByRole("button", { name: "Fold { on line 2" });
+  await expect.element(fold).toBeVisible();
+  const root = document.querySelector<HTMLElement>(".bracket-source")!;
+  const rows = root.querySelectorAll("[data-bracket-row]");
+  const row = rows[4]!.getBoundingClientRect();
+  const rect = root.getBoundingClientRect();
+  const y = (row.top + row.bottom) / 2;
+  const bands = Array.from(root.querySelectorAll(".bracket-layer rect")).filter(item => {
+    const min = Number(item.getAttribute("y")) + rect.top;
+    return min <= y && y < min + Number(item.getAttribute("height"));
+  });
+  expect(bands.length).toBeGreaterThanOrEqual(3);
+  const active = new Set<string>();
+  for (const band of bands) {
+    const x = rect.left + Number(band.getAttribute("x")) + Number(band.getAttribute("width")) / 2;
+    rows[4]!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y }));
+    const connected = root.querySelector(".bracket-connected");
+    if (connected) active.add(connected.getAttribute("data-bracket-guide")!);
+  }
+  expect(active.size).toBeGreaterThanOrEqual(3);
+  root.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
+  expect(root.querySelector(".bracket-connected")).toBeNull();
+});

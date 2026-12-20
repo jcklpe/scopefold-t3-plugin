@@ -1,0 +1,299 @@
+import { Fragment, use, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+
+import { getBracketLanguage } from "./languages";
+import { bracketLayout, paintGuides, paintTints, scopeAt, type BracketLayout } from "./layout";
+import {
+  matchBrackets, visibleRows, type BracketLanguage, type BracketPair, type CodeRange, type CodeToken,
+} from "./model";
+import "./BracketGuideBlock.css";
+
+type Highlight = Awaited<ReturnType<BracketLanguage["load"]>>;
+const loaders = new WeakMap<BracketLanguage, Map<string, Promise<Highlight | null>>>();
+const MAX_SOURCE_LENGTH = 36_000;
+const MAX_LINES = 650;
+
+function loadLanguage(language: BracketLanguage, theme: string) {
+  let themes = loaders.get(language);
+  if (!themes) {
+    themes = new Map();
+    loaders.set(language, themes);
+  }
+  let ready = themes.get(theme);
+  if (!ready) {
+    ready = language.load(theme).catch((error: unknown) => {
+      console.warn("Could not load bracket guide highlighting.", error);
+      return null;
+    });
+    themes.set(theme, ready);
+  }
+  return ready;
+}
+
+interface Props {
+  language: string;
+  code: string;
+  themeName: string;
+  isStreaming: boolean;
+  children: ReactNode;
+}
+
+export function canShowBracketGuides(language: string, code: string) {
+  return getBracketLanguage(language) !== undefined && code.length <= MAX_SOURCE_LENGTH &&
+    code.split(/\r\n|\r|\n/, MAX_LINES + 1).length <= MAX_LINES;
+}
+
+export function BracketGuideBlock({ language, code, themeName, isStreaming, children }: Props) {
+  const adapter = getBracketLanguage(language);
+  if (!adapter || isStreaming || !canShowBracketGuides(language, code)) return children;
+  return (
+    <PreparedBracketBlock
+      adapter={adapter}
+      code={code.replace(/\r\n?/g, "\n")}
+      themeName={themeName}
+      fallback={children}
+    />
+  );
+}
+
+function PreparedBracketBlock({ adapter, code, themeName, fallback }: {
+  adapter: BracketLanguage;
+  code: string;
+  themeName: string;
+  fallback: ReactNode;
+}) {
+  const highlight = use(loadLanguage(adapter, themeName));
+  const model = useMemo(() => {
+    if (!highlight) return null;
+    try {
+      const tokens = highlight(code);
+      const pairs = matchBrackets(code, adapter.rules, adapter.ignore?.(code, tokens) ?? []);
+      if (!pairs.length) return null;
+      const styled = adapter.decorate?.(code, tokens, pairs) ?? [];
+      return { pairs, tokens, styled };
+    } catch (error) {
+      console.warn("Could not prepare bracket guides.", error);
+      return null;
+    }
+  }, [adapter, code, highlight]);
+  if (!model) return fallback;
+  return <BracketSource code={code} {...model} />;
+}
+
+interface Piece extends CodeRange {
+  token?: CodeToken | undefined;
+  pair?: BracketPair | undefined;
+  side?: "open" | "close" | undefined;
+}
+
+function piecesFor(code: string, tokens: readonly CodeToken[], styled: readonly CodeToken[], pairs: readonly BracketPair[]) {
+  const delimiters = pairs.flatMap(pair => [
+    { ...pair.open, pair, side: "open" as const },
+    { ...pair.close, pair, side: "close" as const },
+  ]).sort((a, b) => a.start - b.start);
+  const boundaries = [...new Set([0, code.length, ...[tokens, styled, delimiters]
+    .flatMap(items => items.flatMap(item => [item.start, item.end]))])]
+    .filter(point => 0 <= point && point <= code.length)
+    .sort((left, right) => left - right);
+  const output: Piece[] = [];
+  let tokenIndex = 0;
+  let styleIndex = 0;
+  let delimiterIndex = 0;
+  for (let index = 1; index < boundaries.length; index++) {
+    const start = boundaries[index - 1]!;
+    const end = boundaries[index]!;
+    while (tokens[tokenIndex] && tokens[tokenIndex]!.end <= start) tokenIndex++;
+    while (styled[styleIndex] && styled[styleIndex]!.end <= start) styleIndex++;
+    while (delimiters[delimiterIndex] && delimiters[delimiterIndex]!.end <= start) delimiterIndex++;
+    const base = tokens[tokenIndex];
+    const style = styled[styleIndex];
+    const delimiter = delimiters[delimiterIndex];
+    const token = base && base.start <= start ? base : undefined;
+    const override = style && style.start <= start ? style : undefined;
+    const bracket = delimiter && delimiter.start <= start ? delimiter : undefined;
+    if (bracket) {
+      if (start === bracket.start) output.push(bracket);
+    } else {
+      output.push({ start, end, token: override ? { ...override, fontStyle: token?.fontStyle } : token });
+    }
+  }
+  return output;
+}
+
+function textStyle(token: CodeToken | undefined): CSSProperties | undefined {
+  if (!token) return undefined;
+  const style = token.fontStyle ?? 0;
+  return {
+    color: token.color,
+    fontStyle: style > 0 && (style & 1) ? "italic" : undefined,
+    fontWeight: style > 0 && (style & 2) ? "bold" : undefined,
+    textDecoration: style > 0 && (style & 4) ? "underline" : undefined,
+  };
+}
+
+function renderRange(code: string, pieces: readonly Piece[], range: CodeRange) {
+  let low = 0;
+  let high = pieces.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (pieces[mid]!.end <= range.start) low = mid + 1;
+    else high = mid;
+  }
+
+  const output: ReactNode[] = [];
+  for (let index = low; index < pieces.length && pieces[index]!.start < range.end; index++) {
+    const piece = pieces[index]!;
+    const start = Math.max(piece.start, range.start);
+    const value = code.slice(start, Math.min(piece.end, range.end));
+    if (!piece.pair) {
+      output.push(piece.token ? <span key={start} style={textStyle(piece.token)}>{value}</span>
+        : <Fragment key={start}>{value}</Fragment>);
+      continue;
+    }
+    const pair = piece.pair;
+    const glyphIndex = value.search(/[()[\]{}]/);
+    output.push(
+      <span key={start} data-pair={pair.open.start} style={{ color: pair.color }}>
+        {pair.multiline && glyphIndex >= 0 ? <>
+          {value.slice(0, glyphIndex)}
+          <span className="bracket-glyph" data-pair={pair.open.start} data-bracket-glyph={piece.side}>
+            {value[glyphIndex]}
+          </span>
+          {value.slice(glyphIndex + 1)}
+        </> : value}
+      </span>,
+    );
+  }
+  return output;
+}
+
+function indentation(prefix: string) {
+  let column = 0;
+  for (const character of prefix) column += character === "\t" ? 4 - column % 4 : 1;
+  return column;
+}
+
+function BracketSource({ code, pairs, tokens, styled }: {
+  code: string;
+  pairs: readonly BracketPair[];
+  tokens: readonly CodeToken[];
+  styled: readonly CodeToken[];
+}) {
+  const [foldState, setFoldState] = useState<{ code: string; folded: ReadonlySet<number> }>(() =>
+    ({ code, folded: new Set() }));
+  const folded = useMemo(() => foldState.code === code ? foldState.folded : new Set<number>(), [code, foldState]);
+  const rows = useMemo(() => visibleRows(code, pairs, folded), [code, pairs, folded]);
+  const pieces = useMemo(() => piecesFor(code, tokens, styled, pairs), [code, tokens, styled, pairs]);
+  const openings = useMemo(() => pairs.filter(pair => pair.multiline), [pairs]);
+  const element = useRef<HTMLSpanElement>(null);
+  const tints = useRef<SVGSVGElement>(null);
+  const guides = useRef<SVGSVGElement>(null);
+  const layout = useRef<BracketLayout | null>(null);
+  const hovered = useRef<number | null>(null);
+  const focused = useRef<number | null>(null);
+
+  const draw = () => {
+    if (guides.current && layout.current) {
+      paintGuides(guides.current, layout.current, hovered.current ?? focused.current);
+    }
+  };
+
+  useLayoutEffect(() => {
+    const node = element.current;
+    if (!node) return;
+    let disposed = false;
+    const measure = () => {
+      if (disposed || !tints.current) return;
+      const nextLayout = bracketLayout(node, pairs);
+      layout.current = nextLayout;
+      paintTints(tints.current, nextLayout);
+      draw();
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    void document.fonts.ready.then(measure);
+    measure();
+    return () => {
+      disposed = true;
+      observer.disconnect();
+    };
+  }, [pairs, rows]);
+
+  function toggle(pair: BracketPair) {
+    const updated = new Set(folded);
+    if (updated.has(pair.open.start)) updated.delete(pair.open.start);
+    else updated.add(pair.open.start);
+    setFoldState({ code, folded: updated });
+  }
+
+  return (
+    <div className="chat-markdown-shiki bracket-guide-block">
+      <pre className="diffs" tabIndex={0}>
+        <span
+          className="bracket-source"
+          ref={element}
+          onPointerMove={event => {
+            if (!layout.current || event.pointerType === "touch") return;
+            const id = scopeAt(event.nativeEvent, event.currentTarget, layout.current);
+            if (id === hovered.current) return;
+            hovered.current = id;
+            draw();
+          }}
+          onPointerLeave={() => { hovered.current = null; draw(); }}
+          onBlur={event => {
+            if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+            focused.current = null;
+            draw();
+          }}
+        >
+          <svg className="bracket-layer" ref={tints} aria-hidden="true" />
+          <code>
+            {rows.map(row => {
+              const controls = openings.filter(pair => row.parts.some(part =>
+                !("fold" in part) && part.start <= pair.open.start && pair.open.start < part.end));
+              return (
+                <span data-bracket-row="" key={row.key}>
+                  {controls.map((pair, index) => {
+                    const lineStart = code.lastIndexOf("\n", pair.open.start - 1) + 1;
+                    const prefix = code.slice(lineStart, pair.open.start);
+                    const indent = indentation(prefix.match(/^[ \t]*/)?.[0] ?? "") + index * 3;
+                    const expanded = !folded.has(pair.open.start);
+                    return (
+                      <button
+                        key={pair.open.start}
+                        className="bracket-fold"
+                        type="button"
+                        aria-expanded={expanded}
+                        aria-label={`${expanded ? "Fold" : "Expand"} ${code.slice(pair.open.start, pair.open.end)} on line ${code.slice(0, lineStart).split("\n").length}`}
+                        data-pair={pair.open.start}
+                        data-indent={indent}
+                        data-starts-line={prefix.trim().length === 0}
+                        data-thread-find-ignore=""
+                        style={{ "--bracket-indent": indent, "--bracket-color": pair.color } as CSSProperties}
+                        onFocus={() => { focused.current = pair.open.start; draw(); }}
+                        onClick={() => toggle(pair)}
+                      />
+                    );
+                  })}
+                  <span data-bracket-text="">
+                    {row.parts.map(part => "fold" in part
+                      ? <Fragment key={part.fold.open.end}>
+                          {" "}<span
+                            className="bracket-ellipsis"
+                            data-pair={part.fold.open.start}
+                            data-thread-find-ignore=""
+                            aria-label="Folded code"
+                            style={{ "--bracket-color": part.fold.color } as CSSProperties}
+                          >…</span>{" "}
+                        </Fragment>
+                      : <Fragment key={part.start}>{renderRange(code, pieces, part)}</Fragment>)}
+                  </span>
+                </span>
+              );
+            })}
+          </code>
+          <svg className="bracket-layer bracket-lines" ref={guides} aria-hidden="true" />
+        </span>
+      </pre>
+    </div>
+  );
+}

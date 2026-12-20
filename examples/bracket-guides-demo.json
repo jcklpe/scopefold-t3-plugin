@@ -1,0 +1,30 @@
+{
+  "package": {
+    "warehouse": "North",
+    "trays": [
+      {
+        "label": "Primary",
+        "slots": [
+          {
+            "items": [
+              [10, 20],
+              ["Spare"]
+            ],
+            "note": "Keep [brackets] inside strings"
+          }
+        ]
+      },
+      {
+        "label": "Reserve",
+        "slots": [
+          {
+            "items": [
+              [30, 40],
+              ["Reserve"]
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

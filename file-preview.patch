@@ -1,0 +1,60 @@
+diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/components/files/FilePreviewPanel.tsx
+--- a/apps/web/src/components/files/FilePreviewPanel.tsx
++++ b/apps/web/src/components/files/FilePreviewPanel.tsx
+@@ -44,4 +44,5 @@
+ import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
+ import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
++import { BracketFilePreview, bracketPreviewLanguage } from "../bracket-guides/BracketFilePreview";
+ import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
+ import { useFilesystemReadAccess } from "~/state/filesystem";
+@@ -51,5 +52,5 @@
+ } from "@t3tools/client-runtime/state/runtime";
+ import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
+-import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
++import { BracketsIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
+ import * as Schema from "effect/Schema";
+ import {
+@@ -1369,4 +1370,5 @@
+   const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
+   const wordWrap = wordWrapOverride ?? defaultWordWrap;
++  const [bracketPreview, setBracketPreview] = useState<{ path: string; revealId: number } | null>(null);
+   const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
+   const primaryEnvironmentId = usePrimaryEnvironmentId();
+@@ -1503,4 +1505,9 @@
+     !renderBrowserFile &&
+     !isDocument;
++  const bracketLanguage = showsRawText && !file.data?.truncated && !selectedFilePending
++    ? bracketPreviewLanguage(previewPath, file.data?.contents)
++    : null;
++  const showsBracketPreview = bracketLanguage !== null &&
++    bracketPreview?.path === previewPath && bracketPreview.revealId === revealRequestId;
+   const mayOpenEditor =
+     previewPath !== null &&
+@@ -1775,4 +1782,13 @@
+             >
+               <WrapTextIcon className="size-3.5" />
++            </FileSurfaceAction>
++          ) : null}
++          {bracketLanguage && previewPath !== null ? (
++            <FileSurfaceAction
++              label={gt`Bracket guides preview`}
++              pressed={showsBracketPreview}
++              onPress={() => setBracketPreview(showsBracketPreview ? null : { path: previewPath, revealId: revealRequestId })}
++            >
++              <BracketsIcon className="size-3.5" />
+             </FileSurfaceAction>
+           ) : null}
+@@ -2014,5 +2030,12 @@
+             </div>
+           ) : relativePath && file.data ? (
+-            renderMermaid ? (
++            showsBracketPreview && bracketLanguage ? (
++              <BracketFilePreview
++                key={relativePath}
++                code={file.data.contents}
++                language={bracketLanguage}
++                wordWrap={wordWrap}
++              />
++            ) : renderMermaid ? (
+               <Suspense fallback={<FileSurfaceLoading />}>
+                 <MermaidFilePreview text={file.data.contents} />

@@ -1,0 +1,30 @@
+diff --git a/apps/web/src/components/ChatMarkdown.tsx b/apps/web/src/components/ChatMarkdown.tsx
+--- a/apps/web/src/components/ChatMarkdown.tsx
++++ b/apps/web/src/components/ChatMarkdown.tsx
+@@ -213,4 +213,5 @@
+ import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
+ import { IssueLinkPreview, IssueLinkPreviewFallback } from "./issue/IssueLinkPreview";
++import { BracketGuideBlock } from "./bracket-guides/BracketGuideBlock";
+ import { MarkdownCodeBlock, SuspenseShikiCodeBlock } from "./chat/MarkdownCodeBlock";
+ import { createMarkdownRenderer } from "./chat/markdownRenderer";
+@@ -1995,10 +1996,17 @@
+           }
+         >
+-          <SuspenseShikiCodeBlock
+-            className={codeBlock.className}
++          <BracketGuideBlock
++            language={language}
+             code={codeBlock.code}
+             themeName={diffThemeName}
+             isStreaming={isStreaming}
+-          />
++          >
++            <SuspenseShikiCodeBlock
++              className={codeBlock.className}
++              code={codeBlock.code}
++              themeName={diffThemeName}
++              isStreaming={isStreaming}
++            />
++          </BracketGuideBlock>
+         </Suspense>
+       </RenderErrorBoundary>

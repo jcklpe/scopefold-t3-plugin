@@ -1,0 +1,139 @@
+.bracket-guide-block {
+  --bracket-rail: 0.85ch;
+}
+
+.bracket-guide-block .bracket-source {
+  display: block;
+  tab-size: 4;
+  font-variant-ligatures: none;
+  position: relative;
+  isolation: isolate;
+  min-width: 100%;
+  width: max-content;
+}
+
+.chat-markdown-codeblock[data-wrap="true"] .bracket-guide-block .bracket-source {
+  width: 100%;
+}
+
+.bracket-guide-block .bracket-source > code {
+  display: block;
+  position: relative;
+  z-index: 1;
+  padding-inline-start: 2.25ch;
+  font: inherit;
+}
+
+.bracket-guide-block [data-bracket-row] {
+  display: block;
+  position: relative;
+  min-height: 1lh;
+}
+
+.bracket-guide-block .bracket-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.bracket-guide-block .bracket-lines {
+  z-index: 2;
+}
+
+.bracket-guide-block .bracket-fold {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 0;
+  left: calc(var(--bracket-rail) + var(--bracket-indent) * 1ch - 10px);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: max(1lh, 20px);
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  color: var(--bracket-color);
+  background: transparent;
+  cursor: pointer;
+}
+
+.bracket-guide-block .bracket-fold::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+
+.bracket-guide-block .bracket-fold[aria-expanded="false"]::before {
+  transform: rotate(-45deg);
+}
+
+.bracket-guide-block .bracket-fold:focus-visible {
+  outline: 1px solid currentColor;
+}
+
+.bracket-guide-block .bracket-ellipsis {
+  color: var(--bracket-color);
+  border: 1px solid color-mix(in srgb, currentColor 44%, transparent);
+  border-radius: 4px;
+  padding: 0 0.35ch;
+}
+
+.bracket-guide-block .bracket-glyph {
+  display: inline-block;
+  width: 1ch;
+  color: transparent;
+}
+
+.bracket-guide-block .bracket-lines path {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.bracket-guide-block .bracket-lines .bracket-idle {
+  stroke-width: 1.15;
+  stroke-dasharray: 0.08 3.8;
+  opacity: 0.56;
+}
+
+.bracket-guide-block .bracket-lines .bracket-child {
+  opacity: 0.65;
+}
+
+.bracket-guide-block .bracket-lines .bracket-inline-active {
+  stroke-width: 2;
+}
+
+.bracket-file-preview {
+  background: var(--code-background, var(--background));
+  color: var(--code-foreground, var(--foreground));
+}
+
+.bracket-file-preview pre {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-code, 0.875rem);
+  line-height: 1.7;
+}
+
+.bracket-file-preview > .bracket-guide-block,
+.bracket-file-preview > .bracket-file-plain {
+  min-width: 100%;
+}
+
+.bracket-file-preview[data-wrap="true"] .bracket-source {
+  width: 100%;
+}
+
+.bracket-file-preview[data-wrap="true"] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
