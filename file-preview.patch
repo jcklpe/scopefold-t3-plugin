@@ -39,7 +39,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +          ) : null}
 +          {bracketLanguage && previewPath !== null ? (
 +            <FileSurfaceAction
-+              label={gt`Bracket guides preview`}
++              label={gt`Scopefold preview`}
 +              pressed={showsBracketPreview}
 +              onPress={() => setBracketPreview({ path: previewPath, revealId: revealRequestId, enabled: !showsBracketPreview })}
 +            >

@@ -1,4 +1,4 @@
-# Bracket Guides demo
+# Scopefold demo
 Paste either fenced block, including the backticks, into a T3 chat. Hover across the indent bands on the same line, then fold one of the nested branches.
 
 ```enzo
