@@ -4,7 +4,7 @@
 
 Adds scope tints, guides, and inline folding to supported code blocks in chat. Hover a tint column, bracket, or fold control to trace that scope. Its descendants have solid guides and unrelated scopes have dotted guides. Folding keeps both brackets and trailing punctuation on one line. Hover a folded pair to give the ellipsis more room. The code block's Copy button copies the source with all folds expanded.
 
-Supported files open in **Scopefold preview** with source line numbers. Click **Edit file** for a writable workspace file. T3 focuses the source editor and autosaves your edits. Matching brackets keep their nesting colors in the editor. Use the brackets icon to return to the folding preview. Links to specific lines open the regular file view so T3 can reveal the line. [My T3 Frontend](https://github.com/jcklpe/my-t3-custom-frontend) also enables editing in local tracked folders through a separate frontend patch.
+Open a supported workspace file and edit it directly. Scopefold’s colors, guides, line numbers, and folding work in the same editor. Use the gutter chevron to fold and click either bracket or the ellipsis to unfold. Copy and autosave include the text inside folds. Links to hidden lines unfold the surrounding scopes. Use the gutter’s comment action or `Mod+Alt+M` to attach a source comment to the chat draft. [My T3 Frontend](https://github.com/jcklpe/my-t3-custom-frontend) also enables editing in local tracked folders through a separate frontend patch.
 
 ## Demos
 
@@ -22,7 +22,7 @@ Paste a fenced block from the [chat demo](examples/chat-demo.md) into T3, or ope
 
 ## Install
 
-From this repository, run `bash apply.sh /path/to/t3-source` against the source for your installed T3 Code release, then build and load the custom frontend. The My T3 Frontend installer applies the patch automatically.
+From this repository, run `bash apply.sh /path/to/t3-source` against the source for your installed T3 Code release. Install the web dependencies, then build and load the custom frontend. The My T3 Frontend installer applies the patch and installs the dependencies automatically. Scopefold uses CodeMirror for editable folding and T3’s existing workspace session for autosave.
 
 The plugin supplies JSON, JSONC, and Python profiles and a registration API for additional languages. Python folds indented suites such as function bodies and loops, as well as multiline parentheses, brackets, and braces. This frontend registers Enzo from its optional Enzo integration. The shared renderer does not depend on Enzo or its grammar.
 

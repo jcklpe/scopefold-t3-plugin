@@ -1,98 +1,229 @@
 diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/components/files/FilePreviewPanel.tsx
 --- a/apps/web/src/components/files/FilePreviewPanel.tsx
 +++ b/apps/web/src/components/files/FilePreviewPanel.tsx
-@@ -7,4 +7,5 @@
- import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
- import { Spinner } from "~/components/ui/spinner";
-+import { Button } from "~/components/ui/button";
- import {
-   type AssetResource,
-@@ -44,4 +45,6 @@
+@@ -43,6 +43,8 @@
+ } from "@pierre/diffs/edit";
  import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
  import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 +import { BracketFilePreview, bracketPreviewLanguage } from "../bracket-guides/BracketFilePreview";
-+import { useEditableBracketColors } from "../bracket-guides/useEditableBracketColors";
++import { ScopefoldEditor } from "../bracket-guides/ScopefoldEditor";
  import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
  import { useFilesystemReadAccess } from "~/state/filesystem";
-@@ -51,5 +54,5 @@
- } from "@t3tools/client-runtime/state/runtime";
- import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
--import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
-+import { BracketsIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
- import * as Schema from "effect/Schema";
  import {
-@@ -1004,7 +1007,10 @@
+@@ -900,6 +902,9 @@
+   editStateKey,
+ ) => new Editor(editorType, options, editStateKey);
+ type FileEditor = Editor<"file", FileCommentAnnotationGroup, undefined>;
++type FileEditorFocus = Pick<FileEditor, "focus"> & {
++  getViewState(): { selections?: readonly unknown[] | undefined };
++};
+ 
+ function editableFileContents(
+   environmentId: EnvironmentId,
+@@ -932,11 +937,12 @@
+   composerDraftTarget: ScopedThreadRef | DraftId;
+   contents: string;
+   resolvedTheme: "light" | "dark";
++  revealLine: number | null;
+   revealRequestId: number;
+   wordWrap: boolean;
+   onPostRender: FilePostRender;
+   onPendingChange: (relativePath: string, pending: boolean) => void;
+-  onEditorChange: (editor: FileEditor | null) => void;
++  onEditorChange: (editor: FileEditorFocus | null) => void;
+ }
+ 
+ interface FileSelectionOverride {
+@@ -952,6 +958,7 @@
+   composerDraftTarget,
+   contents,
+   resolvedTheme,
++  revealLine,
+   revealRequestId,
+   wordWrap,
+   onPostRender,
+@@ -1003,6 +1010,7 @@
+   }
    const { ready: editable, onPostRender: onEditablePostRender } =
      useEditableAfterHighlight(externalFile);
-+  const scopefold = useEditableBracketColors(relativePath, externalFile.contents, diffThemeName);
++  const scopefoldLanguage = bracketPreviewLanguage(relativePath, "");
    const editorRef = useRef<FileEditor | null>(null);
    const editorOptions: EditorOptions<"file", FileCommentAnnotationGroup, undefined> = {
-+    onChange: ({ file }) => scopefold.setEditorContents(file.contents),
      onAttach: (editor) => {
-+      scopefold.setEditorContents(editor.getText());
-       editorRef.current = editor;
-       onEditorChange(editor);
-@@ -1161,3 +1167,4 @@
-   const handlePostRender: FilePostRender = (fileContainer, instance, phase) => {
-+    scopefold.setContainer(phase === "unmount" ? null : fileContainer);
-     onPostRender(fileContainer, instance, phase);
-     onEditablePostRender(instance.file, phase);
-@@ -1369,4 +1376,5 @@
-   const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
-   const wordWrap = wordWrapOverride ?? defaultWordWrap;
-+  const [bracketPreview, setBracketPreview] = useState<{ path: string; revealId: number; enabled: boolean } | null>(null);
-   const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
-   const primaryEnvironmentId = usePrimaryEnvironmentId();
-@@ -1503,4 +1511,11 @@
-     !renderBrowserFile &&
-     !isDocument;
-+  const bracketLanguage = showsRawText && !file.data?.truncated && !selectedFilePending
+@@ -1019,11 +1027,14 @@
+     file,
+     editor,
+     lineAnnotations: nextLineAnnotations,
+-  }: EditorChangeEvent<"file", FileCommentAnnotationGroup, undefined>) => {
++  }: Pick<EditorChangeEvent<"file", FileCommentAnnotationGroup, undefined>, "file" | "lineAnnotations"> & {
++    editor?: FileEditor;
++  }) => {
+     // The editor echoes a file reloaded from disk with one line ending for the whole file, so a
+     // mixed-EOL file is not an edit. It applies the reload as an undoable edit; undoing it would
+     // autosave the earlier contents over the file on disk, so the reload starts a new history.
+     if (
++      editor &&
+       editedContents === null &&
+       normalizeLineBreaks(file.contents) === normalizeLineBreaks(externalFile.contents)
+     ) {
+@@ -1175,6 +1186,69 @@
+     });
+   };
+ 
++  const renderSourceAnnotation = (annotation: FileCommentLineAnnotation) => {
++    // Sent comments stay annotated so a failed send can restore them at remapped lines.
++    const entries = promptFileCommentEntries(
++      annotation.metadata.entries,
++      promptCommentIds,
++    );
++    if (entries.length === 0) return null;
++    return (
++      <div className="py-1">
++        {entries.map((entry) => (
++          <DiffCommentAnnotation
++            key={entry.id}
++            environmentId={environmentId}
++            projectId={projectId}
++            ownerKey={JSON.stringify([
++              environmentId,
++              composerDraftTarget,
++              relativePath,
++              entry.id,
++            ])}
++            kind={entry.kind}
++            rangeLabel={formatFileCommentRange(entry.startLine, entry.endLine, messages)}
++            text={entry.text}
++            onCancel={() => removeAnnotationEntry(entry.id)}
++            onComment={(text) => submitAnnotationEntry(entry.id, text)}
++            onDelete={() => removeAnnotationEntry(entry.id)}
++          />
++        ))}
++      </div>
++    );
++  };
++
++  if (scopefoldLanguage) {
++    const annotations = lineAnnotations.map((annotation) => {
++      const content = renderSourceAnnotation(annotation);
++      return content ? <div key={annotation.metadata.entries[0]?.id}>{content}</div> : null;
++    }).filter(Boolean);
++    return (
++      <div className="flex min-h-0 flex-1 flex-col">
++        <ScopefoldEditor
++          contents={externalFile.contents}
++          language={scopefoldLanguage}
++          theme={diffThemeName}
++          revealLine={revealLine}
++          revealRequestId={revealRequestId}
++          wordWrap={wordWrap}
++          onEditorChange={onEditorChange}
++          onComment={beginComment}
++          onChange={(nextContents, mapLine) => handleEditChange({
++            file: { ...externalFile, contents: nextContents },
++            lineAnnotations: lineAnnotations.map((annotation) => ({
++              ...annotation,
++              lineNumber: mapLine(annotation.lineNumber),
++            })),
++          })}
++        />
++        {annotations.length ? (
++          <div className="max-h-1/3 overflow-auto border-t px-3">{annotations}</div>
++        ) : null}
++      </div>
++    );
++  }
++
+   return (
+     <EditProvider createEditor={createFileEditor}>
+       <div ref={surfaceRef} className="flex min-h-0 flex-1">
+@@ -1206,37 +1280,7 @@
+             }}
+             selectedLines={selectedRange}
+             lineAnnotations={lineAnnotations}
+-            renderAnnotation={(annotation) => {
+-              // Sent comments stay annotated so a failed send can restore them at remapped lines.
+-              const entries = promptFileCommentEntries(
+-                annotation.metadata.entries,
+-                promptCommentIds,
+-              );
+-              if (entries.length === 0) return null;
+-              return (
+-                <div className="py-1">
+-                  {entries.map((entry) => (
+-                    <DiffCommentAnnotation
+-                      key={entry.id}
+-                      environmentId={environmentId}
+-                      projectId={projectId}
+-                      ownerKey={JSON.stringify([
+-                        environmentId,
+-                        composerDraftTarget,
+-                        relativePath,
+-                        entry.id,
+-                      ])}
+-                      kind={entry.kind}
+-                      rangeLabel={formatFileCommentRange(entry.startLine, entry.endLine, messages)}
+-                      text={entry.text}
+-                      onCancel={() => removeAnnotationEntry(entry.id)}
+-                      onComment={(text) => submitAnnotationEntry(entry.id, text)}
+-                      onDelete={() => removeAnnotationEntry(entry.id)}
+-                    />
+-                  ))}
+-                </div>
+-              );
+-            }}
++            renderAnnotation={renderSourceAnnotation}
+             className="min-h-full"
+           />
+         </Virtualizer>
+@@ -1515,6 +1559,9 @@
+     !renderMermaid &&
+     !(isMarkdown && renderMarkdown) &&
+     !(tableDelimiter && renderTable);
++  const bracketPreview = !mayOpenEditor && revealLine === null && showsRawText && !file.data?.truncated
 +    ? bracketPreviewLanguage(previewPath, file.data?.contents)
 +    : null;
-+  const showsBracketPreview = bracketLanguage !== null &&
-+    (bracketPreview?.path === previewPath && bracketPreview.revealId === revealRequestId
-+      ? bracketPreview.enabled
-+      : revealLine === null);
-   const mayOpenEditor =
+   const copyableContents =
      previewPath !== null &&
-@@ -1775,4 +1790,26 @@
-             >
-               <WrapTextIcon className="size-3.5" />
-+            </FileSurfaceAction>
-+          ) : null}
-+          {bracketLanguage && previewPath !== null && showsBracketPreview && mayOpenEditor ? (
-+            <Button
-+              type="button"
-+              size="sm"
-+              variant="ghost"
-+              className="shrink-0"
-+              onClick={() => {
-+                contentFocusRef.current?.focus({ preventScroll: true });
-+                setBracketPreview({ path: previewPath, revealId: revealRequestId, enabled: false });
-+              }}
-+            >
-+              <T>Edit file</T>
-+            </Button>
-+          ) : bracketLanguage && previewPath !== null ? (
-+            <FileSurfaceAction
-+              label={gt`Scopefold preview`}
-+              pressed={showsBracketPreview}
-+              onPress={() => setBracketPreview({ path: previewPath, revealId: revealRequestId, enabled: !showsBracketPreview })}
-+            >
-+              <BracketsIcon className="size-3.5" />
-             </FileSurfaceAction>
-           ) : null}
-@@ -2014,5 +2051,12 @@
+     !isMedia &&
+@@ -1547,7 +1594,7 @@
+   });
+   const isCopied = hasCopied && copiedPath === previewPath;
+   const contentFocusRef = useRef<HTMLDivElement>(null);
+-  const fileEditorRef = useRef<FileEditor | null>(null);
++  const fileEditorRef = useRef<FileEditorFocus | null>(null);
+   const focusEditorFromContent = () => {
+     const editor = fileEditorRef.current;
+     if (!editor || document.activeElement !== contentFocusRef.current) return;
+@@ -1560,7 +1607,7 @@
+         : { preventScroll: true, lineNumber: revealLine ?? "first-visible" },
+     );
+   };
+-  const handleEditorChange = (editor: FileEditor | null) => {
++  const handleEditorChange = (editor: FileEditorFocus | null) => {
+     fileEditorRef.current = editor;
+     focusEditorFromContent();
+   };
+@@ -2013,7 +2060,14 @@
+               <Spinner size="lg" />
              </div>
            ) : relativePath && file.data ? (
 -            renderMermaid ? (
-+            showsBracketPreview && bracketLanguage ? (
++            bracketPreview ? (
 +              <BracketFilePreview
 +                key={relativePath}
 +                code={file.data.contents}
-+                language={bracketLanguage}
++                language={bracketPreview}
 +                wordWrap={wordWrap}
 +              />
 +            ) : renderMermaid ? (
                <Suspense fallback={<FileSurfaceLoading />}>
                  <MermaidFilePreview text={file.data.contents} />
+               </Suspense>
+@@ -2063,6 +2117,7 @@
+                   composerDraftTarget={composerDraftTarget}
+                   contents={file.data.contents}
+                   resolvedTheme={resolvedTheme}
++                  revealLine={revealLine}
+                   revealRequestId={revealRequestId}
+                   wordWrap={wordWrap}
+                   onPostRender={fileLineReveal("virtualizer")}
