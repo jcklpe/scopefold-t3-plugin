@@ -31,10 +31,11 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +  );
    const editorRef = useRef<FileEditor | null>(null);
    const editorOptions: EditorOptions<"file", FileCommentAnnotationGroup, undefined> = {
-@@ -1162,2 +1170,3 @@
+@@ -1161,3 +1169,4 @@
+   const handlePostRender: FilePostRender = (fileContainer, instance, phase) => {
++    setScopefoldSurface(phase === "unmount" ? null : fileContainer);
      onPostRender(fileContainer, instance, phase);
      onEditablePostRender(instance.file, phase);
-+    setScopefoldSurface(phase === "unmount" ? null : fileContainer);
 @@ -1369,4 +1378,5 @@
    const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
    const wordWrap = wordWrapOverride ?? defaultWordWrap;
