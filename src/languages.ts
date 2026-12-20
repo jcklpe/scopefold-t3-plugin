@@ -1,5 +1,5 @@
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
-import type { BracketLanguage } from "./model";
+import type { BracketLanguage, CodeToken } from "./model";
 
 const languages = new Map<string, BracketLanguage>();
 
@@ -17,17 +17,7 @@ const json: BracketLanguage = {
     { open: "{", close: "}", colors: jsonColors },
     { open: "[", close: "]", colors: jsonColors },
   ],
-  async load(theme) {
-    const highlighter = await getSyntaxHighlighterPromise("json");
-    return source => highlighter.codeToTokens(source, { lang: "json", theme }).tokens.flatMap(line =>
-      line.map(token => ({
-        start: token.offset,
-        end: token.offset + token.content.length,
-        color: token.color,
-        fontStyle: token.fontStyle,
-      })),
-    );
-  },
+  load: loadTokens("json"),
   ignore(source) {
     return Array.from(source.matchAll(/"(?:\\[\s\S]|[^"\\])*"?|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g),
       match => ({ start: match.index, end: match.index + match[0].length }));
@@ -36,3 +26,33 @@ const json: BracketLanguage = {
 
 registerBracketLanguage("json", json);
 registerBracketLanguage("jsonc", json);
+
+const python: BracketLanguage = {
+  rules: [
+    { open: "(", close: ")", colors: jsonColors },
+    ...json.rules,
+  ],
+  load: loadTokens("python"),
+  ignore(_source, tokens) {
+    // Highlights uses the TextMate token types 1 for comments and 2 for strings.
+    return tokens.filter(token => token.type === 1 || token.type === 2);
+  },
+};
+
+registerBracketLanguage("python", python);
+registerBracketLanguage("py", python);
+
+function loadTokens(language: string): BracketLanguage["load"] {
+  return async theme => {
+    const highlighter = await getSyntaxHighlighterPromise(language);
+    return (source): CodeToken[] => highlighter.codeToTokens(source, { lang: language, theme }).tokens.flatMap(line =>
+      line.map(token => ({
+        start: token.offset,
+        end: token.offset + token.content.length,
+        color: token.color,
+        fontStyle: token.fontStyle,
+        type: token.type,
+      })),
+    );
+  };
+}

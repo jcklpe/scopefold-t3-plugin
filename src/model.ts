@@ -12,6 +12,7 @@ export interface CodeRange {
 export interface CodeToken extends CodeRange {
   color?: string | undefined;
   fontStyle?: number | undefined;
+  type?: number | undefined;
   scopes?: readonly string[] | undefined;
 }
 

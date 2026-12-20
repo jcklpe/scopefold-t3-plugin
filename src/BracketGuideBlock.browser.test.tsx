@@ -268,3 +268,19 @@ it("opens a fold from either bracket or the ellipsis", async () => {
     await expect.element(fold).toBeVisible();
   }
 });
+
+it("folds Python delimiters while ignoring strings and comments", async () => {
+  const source = 'shipment = dispatch(\n    # A fake close )\n    "label [42]",\n    batches=[\n        {"items": [(10, 20)]},\n    ],\n)';
+  for (const language of ["python", "py"]) {
+    await using screen = await render(
+      <ChatMarkdown cwd={undefined} text={"```" + language + "\n" + source + "\n```"} />,
+      { router: false },
+    );
+    await expect.element(screen.getByRole("button", { name: "Fold ( on line 1" })).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Fold [ on line 4" })).toBeVisible();
+    const block = document.querySelector(".bracket-guide-block")!;
+    expect(block.querySelectorAll(".bracket-fold")).toHaveLength(2);
+    expect(block.querySelector('[data-bracket-row]:nth-child(2) [data-pair]')).toBeNull();
+    expect(block.querySelector('[data-bracket-row]:nth-child(3) [data-pair]')).toBeNull();
+  }
+});
