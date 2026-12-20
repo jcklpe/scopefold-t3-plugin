@@ -17,20 +17,22 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 @@ -1369,4 +1370,5 @@
    const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
    const wordWrap = wordWrapOverride ?? defaultWordWrap;
-+  const [bracketPreview, setBracketPreview] = useState<{ path: string; revealId: number } | null>(null);
++  const [bracketPreview, setBracketPreview] = useState<{ path: string; revealId: number; enabled: boolean } | null>(null);
    const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
    const primaryEnvironmentId = usePrimaryEnvironmentId();
-@@ -1503,4 +1505,9 @@
+@@ -1503,4 +1505,11 @@
      !renderBrowserFile &&
      !isDocument;
 +  const bracketLanguage = showsRawText && !file.data?.truncated && !selectedFilePending
 +    ? bracketPreviewLanguage(previewPath, file.data?.contents)
 +    : null;
 +  const showsBracketPreview = bracketLanguage !== null &&
-+    bracketPreview?.path === previewPath && bracketPreview.revealId === revealRequestId;
++    (bracketPreview?.path === previewPath && bracketPreview.revealId === revealRequestId
++      ? bracketPreview.enabled
++      : revealLine === null);
    const mayOpenEditor =
      previewPath !== null &&
-@@ -1775,4 +1782,13 @@
+@@ -1775,4 +1784,13 @@
              >
                <WrapTextIcon className="size-3.5" />
 +            </FileSurfaceAction>
@@ -39,12 +41,12 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +            <FileSurfaceAction
 +              label={gt`Bracket guides preview`}
 +              pressed={showsBracketPreview}
-+              onPress={() => setBracketPreview(showsBracketPreview ? null : { path: previewPath, revealId: revealRequestId })}
++              onPress={() => setBracketPreview({ path: previewPath, revealId: revealRequestId, enabled: !showsBracketPreview })}
 +            >
 +              <BracketsIcon className="size-3.5" />
              </FileSurfaceAction>
            ) : null}
-@@ -2014,5 +2030,12 @@
+@@ -2014,5 +2032,12 @@
              </div>
            ) : relativePath && file.data ? (
 -            renderMermaid ? (

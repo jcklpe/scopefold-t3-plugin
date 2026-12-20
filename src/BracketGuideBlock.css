@@ -1,5 +1,6 @@
 .bracket-guide-block {
   --bracket-rail: 0.85ch;
+  --bracket-number-width: 0ch;
 }
 
 .bracket-guide-block .bracket-source {
@@ -27,7 +28,23 @@
   display: block;
   position: relative;
   min-height: 1lh;
-  padding-inline-start: max(2.25ch, calc(var(--bracket-rail) + 12px));
+  padding-inline-start: calc(var(--bracket-number-width) + max(2.25ch, calc(var(--bracket-rail) + 12px)));
+}
+
+.bracket-guide-block .bracket-cell {
+  position: absolute;
+  visibility: hidden;
+  inline-size: 1ch;
+}
+.bracket-guide-block [data-bracket-number]::before {
+  content: attr(data-bracket-number);
+  position: absolute;
+  inset-inline-start: 0;
+  inline-size: calc(var(--bracket-number-width) - 0.75ch);
+  text-align: end;
+  color: var(--muted-foreground);
+  user-select: none;
+  pointer-events: none;
 }
 
 /* Keep the rows in normal flow so the following lines move as the fold grows or shrinks. */
@@ -53,7 +70,7 @@
   position: absolute;
   z-index: 3;
   inset-block-start: 0;
-  left: calc(var(--bracket-rail) + var(--bracket-indent) * 1ch - 10px);
+  left: calc(var(--bracket-number-width) + var(--bracket-rail) + var(--bracket-indent) * 1ch - 10px);
   display: grid;
   place-items: center;
   width: 20px;

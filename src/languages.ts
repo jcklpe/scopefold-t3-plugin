@@ -1,5 +1,6 @@
 import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 import type { BracketLanguage, CodeToken } from "./model";
+import { pythonSuites } from "./pythonSuites";
 
 const languages = new Map<string, BracketLanguage>();
 
@@ -33,6 +34,7 @@ const python: BracketLanguage = {
     ...json.rules,
   ],
   load: loadTokens("python"),
+  suites: (source, tokens, pairs) => pythonSuites(source, tokens, pairs, jsonColors),
   ignore(_source, tokens) {
     // Highlights uses the TextMate token types 1 for comments and 2 for strings.
     return tokens.filter(token => token.type === 1 || token.type === 2);

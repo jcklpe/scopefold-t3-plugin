@@ -22,12 +22,14 @@ export interface BracketPair {
   depth: number;
   multiline: boolean;
   color: string;
+  suite?: { headerIndent: number; bodyIndent: number; lastRow: number } | undefined;
 }
 
 export interface BracketLanguage {
   rules: readonly BracketRule[];
   load(theme: string): Promise<(source: string) => readonly CodeToken[]>;
   ignore?(source: string, tokens: readonly CodeToken[]): readonly CodeRange[];
+  suites?(source: string, tokens: readonly CodeToken[], pairs: readonly BracketPair[]): readonly BracketPair[];
   decorate?(source: string, tokens: readonly CodeToken[], pairs: readonly BracketPair[]): readonly CodeToken[];
 }
 
@@ -91,25 +93,28 @@ export function matchBrackets(
 
 export interface VisibleRow {
   key: number;
+  line: number;
   parts: Array<CodeRange | { fold: BracketPair }>;
 }
 
 export function visibleRows(source: string, pairs: readonly BracketPair[], folded: ReadonlySet<number>) {
-  const rows: VisibleRow[] = [{ key: 0, parts: [] }];
+  const rows: VisibleRow[] = [{ key: 0, line: 1, parts: [] }];
   const collapses = pairs.filter(pair => pair.multiline && folded.has(pair.open.start));
   let index = 0;
   let nextCollapse = 0;
+  let line = 1;
   while (index < source.length) {
     const row = rows.at(-1)!;
     const collapse = collapses[nextCollapse];
     if (collapse?.open.end === index) {
       row.parts.push({ fold: collapse });
+      for (let next = source.indexOf("\n", index); next !== -1 && next < collapse.close.start; next = source.indexOf("\n", next + 1)) line++;
       index = collapse.close.start;
       while (collapses[nextCollapse] && collapses[nextCollapse]!.open.end <= index) nextCollapse++;
       continue;
     }
     if (source[index] === "\n") {
-      rows.push({ key: ++index, parts: [] });
+      rows.push({ key: ++index, line: ++line, parts: [] });
       continue;
     }
     const newline = source.indexOf("\n", index);
@@ -121,5 +126,5 @@ export function visibleRows(source: string, pairs: readonly BracketPair[], folde
 }
 
 export function isDescendant(parent: BracketPair, child: BracketPair) {
-  return parent.open.start < child.open.start && child.close.end < parent.close.end;
+  return parent.open.start < child.open.start && child.close.end <= parent.close.end;
 }

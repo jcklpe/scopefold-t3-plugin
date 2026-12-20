@@ -20,7 +20,7 @@ export function BracketFilePreview({ code, language, wordWrap }: {
   return (
     <div className="bracket-file-preview flex min-h-0 flex-1 overflow-auto" data-wrap={wordWrap}>
       <Suspense fallback={plain}>
-        <BracketGuideBlock code={code} language={language} themeName={themeName} isStreaming={false}>
+        <BracketGuideBlock code={code} language={language} themeName={themeName} isStreaming={false} lineNumbers>
           {plain}
         </BracketGuideBlock>
       </Suspense>

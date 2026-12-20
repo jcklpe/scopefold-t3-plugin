@@ -284,3 +284,47 @@ it("folds Python delimiters while ignoring strings and comments", async () => {
     expect(block.querySelector('[data-bracket-row]:nth-child(3) [data-pair]')).toBeNull();
   }
 });
+
+it("folds Python indentation suites independently of delimiter pairs", async () => {
+  const code = 'if ready: # Keep the header\n    for item in batch:\n        result = item\n    state = "done"\n    # In the suite\nelse:\n    state = "waiting"\nstatus = state';
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```python\n" + code + "\n```"} />,
+    { router: false },
+  );
+  const parent = screen.getByRole("button", { name: "Fold suite on line 1" });
+  const child = screen.getByRole("button", { name: "Fold suite on line 2" });
+  const sibling = screen.getByRole("button", { name: "Fold suite on line 6" });
+  await expect.element(parent).toBeVisible();
+  await expect.element(child).toBeVisible();
+  const source = document.querySelector(".bracket-source")!;
+  const header = source.querySelector('[data-bracket-row="0"] [data-bracket-text]')!;
+  const bounds = header.getBoundingClientRect();
+  header.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: bounds.left + 2, clientY: bounds.top + 4 }));
+  expect(source.querySelector(".bracket-connected")).not.toBeNull();
+  await child.click();
+  await expect.element(screen.getByRole("button", { name: "Expand suite on line 2" })).toBeVisible();
+  expect(source.textContent).toContain('state = "done"');
+  expect(source.textContent).not.toContain("result = item");
+  await parent.click();
+  await expect.element(screen.getByRole("button", { name: "Expand suite on line 1" })).toBeVisible();
+  await expect.element(sibling).toBeVisible();
+  expect(source.textContent).toContain("Keep the header");
+  expect(source.textContent).not.toContain('state = "done"');
+  expect(source.textContent).not.toContain("In the suite");
+  expect(source.textContent).toContain("status = state");
+});
+
+it("keeps a multiline Python header and unindented docstring text in their suite", async () => {
+  const code = 'def example(\n    first,\n    second,\n):\n    """Start\nUnindented string content\n    """\n    return first\nafter = 1';
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```python\n" + code + "\n```"} />,
+    { router: false },
+  );
+  await screen.getByRole("button", { name: "Fold suite on line 4" }).click();
+  await expect.element(screen.getByRole("button", { name: "Expand suite on line 4" })).toBeVisible();
+  const source = document.querySelector(".bracket-source")!;
+  expect(source.textContent).toContain("second,");
+  expect(source.textContent).not.toContain("Unindented string content");
+  expect(source.textContent).not.toContain("return first");
+  expect(source.textContent).toContain("after = 1");
+});

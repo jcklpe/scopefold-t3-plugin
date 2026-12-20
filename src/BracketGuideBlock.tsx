@@ -35,6 +35,7 @@ interface Props {
   code: string;
   themeName: string;
   isStreaming: boolean;
+  lineNumbers?: boolean;
   children: ReactNode;
 }
 
@@ -43,7 +44,7 @@ export function canShowBracketGuides(language: string, code: string) {
     code.split(/\r\n|\r|\n/, MAX_LINES + 1).length <= MAX_LINES;
 }
 
-export function BracketGuideBlock({ language, code, themeName, isStreaming, children }: Props) {
+export function BracketGuideBlock({ language, code, themeName, isStreaming, lineNumbers = false, children }: Props) {
   const adapter = getBracketLanguage(language);
   if (!adapter || isStreaming || !canShowBracketGuides(language, code)) return children;
   return (
@@ -51,15 +52,17 @@ export function BracketGuideBlock({ language, code, themeName, isStreaming, chil
       adapter={adapter}
       code={code.replace(/\r\n?/g, "\n")}
       themeName={themeName}
+      lineNumbers={lineNumbers}
       fallback={children}
     />
   );
 }
 
-function PreparedBracketBlock({ adapter, code, themeName, fallback }: {
+function PreparedBracketBlock({ adapter, code, themeName, lineNumbers, fallback }: {
   adapter: BracketLanguage;
   code: string;
   themeName: string;
+  lineNumbers: boolean;
   fallback: ReactNode;
 }) {
   const highlight = use(loadLanguage(adapter, themeName));
@@ -68,16 +71,17 @@ function PreparedBracketBlock({ adapter, code, themeName, fallback }: {
     try {
       const tokens = highlight(code);
       const pairs = matchBrackets(code, adapter.rules, adapter.ignore?.(code, tokens) ?? []);
-      if (!pairs.length) return null;
+      if (!pairs.length && !adapter.suites && !lineNumbers) return null;
       const styled = adapter.decorate?.(code, tokens, pairs) ?? [];
-      return { pairs, tokens, styled };
+      const suites = adapter.suites?.(code, tokens, pairs) ?? [];
+      return { pairs: [...pairs, ...suites].sort((a, b) => a.open.start - b.open.start), tokens, styled };
     } catch (error) {
       console.warn("Could not prepare bracket guides.", error);
       return null;
     }
-  }, [adapter, code, highlight]);
+  }, [adapter, code, highlight, lineNumbers]);
   if (!model) return fallback;
-  return <BracketSource code={code} {...model} />;
+  return <BracketSource code={code} lineNumbers={lineNumbers} {...model} />;
 }
 
 interface Piece extends CodeRange {
@@ -87,7 +91,7 @@ interface Piece extends CodeRange {
 }
 
 function piecesFor(code: string, tokens: readonly CodeToken[], styled: readonly CodeToken[], pairs: readonly BracketPair[]) {
-  const delimiters = pairs.flatMap(pair => [
+  const delimiters = pairs.filter(pair => !pair.suite).flatMap(pair => [
     { ...pair.open, pair, side: "open" as const },
     { ...pair.close, pair, side: "close" as const },
   ]).sort((a, b) => a.start - b.start);
@@ -243,8 +247,9 @@ function animateFoldRows(source: HTMLElement, pair: BracketPair, unfolding: bool
   };
 }
 
-function BracketSource({ code, pairs, tokens, styled }: {
+function BracketSource({ code, lineNumbers, pairs, tokens, styled }: {
   code: string;
+  lineNumbers: boolean;
   pairs: readonly BracketPair[];
   tokens: readonly CodeToken[];
   styled: readonly CodeToken[];
@@ -376,7 +381,10 @@ function BracketSource({ code, pairs, tokens, styled }: {
   }
 
   return (
-    <div className="chat-markdown-shiki bracket-guide-block">
+    <div
+      className="chat-markdown-shiki bracket-guide-block"
+      style={lineNumbers ? { "--bracket-number-width": `${String(code.split("\n").length).length + 1.5}ch` } as CSSProperties : undefined}
+    >
       <pre className="diffs" tabIndex={0}>
         <span
           className="bracket-source"
@@ -407,11 +415,12 @@ function BracketSource({ code, pairs, tokens, styled }: {
               const controls = openings.filter(pair => row.parts.some(part =>
                 !("fold" in part) && part.start <= pair.open.start && pair.open.start < part.end));
               return (
-                <span data-bracket-row={row.key} key={row.key}>
+                <span data-bracket-row={row.key} data-bracket-number={lineNumbers ? row.line : undefined} key={row.key}>
                   {controls.map((pair, index) => {
                     const lineStart = code.lastIndexOf("\n", pair.open.start - 1) + 1;
                     const prefix = code.slice(lineStart, pair.open.start);
-                    const indent = indentation(prefix.match(/^[ \t]*/)?.[0] ?? "") + index * 3;
+                    const indent = (pair.suite?.headerIndent ?? indentation(prefix.match(/^[ \t]*/)?.[0] ?? "")) + index * 3;
+                    const label = pair.suite ? "suite" : code.slice(pair.open.start, pair.open.end);
                     const expanded = !folded.has(pair.open.start);
                     return (
                       <button
@@ -419,7 +428,7 @@ function BracketSource({ code, pairs, tokens, styled }: {
                         className="bracket-fold"
                         type="button"
                         aria-expanded={expanded}
-                        aria-label={`${expanded ? "Fold" : "Expand"} ${code.slice(pair.open.start, pair.open.end)} on line ${code.slice(0, lineStart).split("\n").length}`}
+                        aria-label={`${expanded ? "Fold" : "Expand"} ${label} on line ${row.line}`}
                         data-pair={pair.open.start}
                         data-indent={indent}
                         data-starts-line={prefix.trim().length === 0}
@@ -464,6 +473,7 @@ function BracketSource({ code, pairs, tokens, styled }: {
                 </span>
               );
             })}
+            <span className="bracket-cell" aria-hidden="true" />
           </code>
           <svg className="bracket-layer bracket-lines" ref={guides} aria-hidden="true" />
         </span>
