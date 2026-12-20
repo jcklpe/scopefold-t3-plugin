@@ -11,6 +11,7 @@ import { countColumn, StateEffect, StateField, type EditorState } from "@codemir
 import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
 
 import { canShowBracketGuides } from "./BracketGuideBlock";
+import { editorGuide } from "./editorGuide";
 import {
   isDescendant,
   matchBrackets,
@@ -56,13 +57,14 @@ function buildModel(state: EditorState, parser: Parser | null): Model {
   return { scopes, tokens: [...tokens, ...overrides] };
 }
 
-function bracketMark(pair: BracketPair, side: "open" | "close", active: boolean, folded: boolean) {
+function bracketMark(pair: BracketPair, side: "open" | "close", folded: boolean) {
   return Decoration.mark({
     class: "scopefold-editor-bracket",
     attributes: {
       "data-scopefold-pair": String(pair.open.start),
+      "data-scopefold-edge": `${pair.open.start}:${side}`,
       ...(folded ? { "data-scopefold-folded": "" } : {}),
-      style: `--scopefold-bracket-color:${pair.color}${active ? ";text-decoration:underline" : ""}`,
+      style: `--scopefold-bracket-color:${pair.color}`,
     },
   }).range(pair[side].start, pair[side].end);
 }
@@ -93,10 +95,7 @@ function decorate(state: EditorState, model: Model, hovered: number | null): Dec
     const active = pair === parent;
     const folded = pair.multiline && Boolean(findFold(state, pair.open.end, pair.close.start));
     if (!pair.suite) {
-      marks.push(
-        bracketMark(pair, "open", active, folded),
-        bracketMark(pair, "close", active, folded),
-      );
+      marks.push(bracketMark(pair, "open", folded), bracketMark(pair, "close", folded));
     }
     if (!pair.multiline || folded) continue;
 
@@ -107,22 +106,12 @@ function decorate(state: EditorState, model: Model, hovered: number | null): Dec
       : `repeating-linear-gradient(to bottom,${color} 0 2px,transparent 2px 4px)`;
     for (let number = first; number <= last; number++) {
       const layers = rows.get(number) ?? [];
-      const line = state.doc.line(number);
       const isOpen = number === first;
       const isClose = number === last;
       const x = `calc(4px + ${rail}ch)`;
       const y = isOpen ? "bottom" : "top";
       const height = isOpen || isClose ? "50%" : "100%";
-      layers.push(`${guide} ${x} ${y} / 1px ${height} no-repeat`);
-      if (active && !pair.suite && (isOpen || isClose)) {
-        const offset = (isOpen ? pair.open.start : pair.close.start) - line.from;
-        const column = countColumn(line.text, state.tabSize, offset);
-        if (column > rail) {
-          layers.push(
-            `linear-gradient(${color},${color}) ${x} center / ${column - rail}ch 1px no-repeat`,
-          );
-        }
-      }
+      if (!active) layers.push(`${guide} ${x} ${y} / 1px ${height} no-repeat`);
       layers.push(
         `linear-gradient(color-mix(in srgb, ${pair.color} 12%, transparent),color-mix(in srgb, ${pair.color} 12%, transparent)) ${x} top / 1ch 100% no-repeat`,
       );
@@ -196,6 +185,11 @@ function foldPlaceholder(view: EditorView, unfold: (event: Event) => void) {
 export const scopefoldEditorExtensions = [
   codeFolding({ placeholderDOM: foldPlaceholder }),
   sourceField,
+  editorGuide((view) => {
+    const { hovered, model } = view.state.field(sourceField);
+    const guide = model.scopes.find(({ pair }) => pair.multiline && pair.open.start === hovered);
+    if (guide && !findFold(view.state, guide.pair.open.end, guide.pair.close.start)) return guide;
+  }),
   foldGutter({
     markerDOM(open) {
       const marker = document.createElement("span");

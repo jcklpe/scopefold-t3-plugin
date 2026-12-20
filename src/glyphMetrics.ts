@@ -3,6 +3,7 @@ interface GlyphInk {
   y: number;
   right: number;
   strokeWidth: number;
+  fontAscent: number;
 }
 
 const scale = 6;
@@ -73,5 +74,6 @@ function measureInk(context: CanvasRenderingContext2D, character: string, font: 
     y: (startY + moment / weight) / scale - baseline,
     right: metrics.actualBoundingBoxRight,
     strokeWidth: Math.max(0.65, Math.min(2, weight / scale)),
+    fontAscent: metrics.fontBoundingBoxAscent,
   };
 }

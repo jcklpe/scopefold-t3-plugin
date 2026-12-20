@@ -4,7 +4,7 @@
 
 Adds scope tints, guides, and inline folding to supported code blocks in chat. Hover a tint column, bracket, or fold control to trace that scope. Its descendants have solid guides and unrelated scopes have dotted guides. Folding keeps both brackets and trailing punctuation on one line. Hover a folded pair to give the ellipsis more room. The code block's Copy button copies the source with all folds expanded.
 
-Open a supported workspace file and edit it directly. Scopefold’s colors, guides, line numbers, and folding work in the same editor. Use the gutter chevron to fold and click either bracket or the ellipsis to unfold. Copy and autosave include the text inside folds. Links to hidden lines unfold the surrounding scopes. Use the gutter’s comment action or `Mod+Alt+M` to attach a source comment to the chat draft. [My T3 Frontend](https://github.com/jcklpe/my-t3-custom-frontend) also enables editing in local tracked folders through a separate frontend patch.
+Open a supported workspace file and edit it directly. Scopefold’s colors, guides, line numbers, and folding work in the same editor. Use the gutter chevron to fold and click either bracket or the ellipsis to unfold. Copy and autosave include the text inside folds. Links to hidden lines unfold the surrounding scopes. Select code and click **Comment** to attach a source comment to the chat draft. The gutter action and `Mod+Alt+M` also open a comment. [My T3 Frontend](https://github.com/jcklpe/my-t3-custom-frontend) also enables editing in local tracked folders through a separate frontend patch.
 
 ## Demos
 

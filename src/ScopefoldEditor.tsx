@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { foldedRanges, unfoldEffect } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, type StateEffect } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, StateField } from "@codemirror/state";
 import {
   drawSelection,
   EditorView,
@@ -9,6 +9,7 @@ import {
   GutterMarker,
   keymap,
   lineNumbers,
+  showTooltip,
 } from "@codemirror/view";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
@@ -49,6 +50,22 @@ class CommentMarker extends GutterMarker {
 const marker = new CommentMarker();
 const positions = createPositionMemory<number>();
 const normalize = (text: string) => text.replace(/\r\n?/g, "\n");
+const commentFocus = StateEffect.define<boolean>();
+const editingFocused = StateField.define<boolean>({
+  create: () => false,
+  update: (focused, transaction) => {
+    return transaction.effects.find((effect) => effect.is(commentFocus))?.value ?? focused;
+  },
+});
+
+function commentRange(editor: EditorView, fallback = editor.state.selection.main.from) {
+  const { doc, selection } = editor.state;
+  const selected = selection.main;
+  return {
+    start: doc.lineAt(selected.empty ? fallback : selected.from).number,
+    end: doc.lineAt(selected.empty ? fallback : Math.max(selected.from, selected.to - 1)).number,
+  };
+}
 
 function showLine(view: EditorView, requested: number) {
   const line = view.state.doc.line(Math.min(view.state.doc.lines, Math.max(1, requested)));
@@ -77,17 +94,38 @@ export function ScopefoldEditor(props: Props) {
       lineNumbers(),
       search(),
       highlightSelectionMatches(),
+      editingFocused,
+      EditorView.focusChangeEffect.of((_state, focused) => commentFocus.of(focused)),
+      showTooltip.compute(["selection", editingFocused], (state) => {
+        const selection = state.selection.main;
+        if (!state.field(editingFocused) || selection.empty) return null;
+        return {
+          pos: selection.from,
+          above: true,
+          create(editor) {
+            const button = editor.dom.ownerDocument.createElement("button");
+            button.type = "button";
+            button.className = "scopefold-selection-comment";
+            button.textContent = "Comment";
+            button.setAttribute("aria-label", "Comment on selection");
+            button.addEventListener("mousedown", (event) => event.preventDefault());
+            button.addEventListener("click", () => {
+              const range = commentRange(editor);
+              editor.dispatch({ selection: { anchor: editor.state.selection.main.from } });
+              editor.contentDOM.blur();
+              current.current.onComment(range);
+            });
+            return { dom: button };
+          },
+        };
+      }),
       keymap.of([
         {
           key: "Mod-Alt-m",
           run(editor) {
-            const { doc, selection } = editor.state;
-            const { from, to } = selection.main;
+            const range = commentRange(editor);
             editor.contentDOM.blur();
-            current.current.onComment({
-              start: doc.lineAt(from).number,
-              end: doc.lineAt(Math.max(from, to - 1)).number,
-            });
+            current.current.onComment(range);
             return true;
           },
         },
@@ -103,14 +141,9 @@ export function ScopefoldEditor(props: Props) {
         domEventHandlers: {
           mousedown(editor, block, event) {
             if ((event as MouseEvent).button !== 0) return false;
-            const { doc, selection } = editor.state;
-            const selected = selection.main;
-            const start = doc.lineAt(selected.empty ? block.from : selected.from).number;
-            const end = doc.lineAt(
-              selected.empty ? block.from : Math.max(selected.from, selected.to - 1),
-            ).number;
+            const range = commentRange(editor, block.from);
             editor.contentDOM.blur();
-            current.current.onComment({ start, end });
+            current.current.onComment(range);
             return true;
           },
         },
