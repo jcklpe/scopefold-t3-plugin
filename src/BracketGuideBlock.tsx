@@ -13,7 +13,7 @@ const loaders = new WeakMap<BracketLanguage, Map<string, Promise<Highlight | nul
 const MAX_SOURCE_LENGTH = 36_000;
 const MAX_LINES = 650;
 
-function loadLanguage(language: BracketLanguage, theme: string) {
+export function loadBracketLanguage(language: BracketLanguage, theme: string) {
   let themes = loaders.get(language);
   if (!themes) {
     themes = new Map();
@@ -65,7 +65,7 @@ function PreparedBracketBlock({ adapter, code, themeName, lineNumbers, fallback 
   lineNumbers: boolean;
   fallback: ReactNode;
 }) {
-  const highlight = use(loadLanguage(adapter, themeName));
+  const highlight = use(loadBracketLanguage(adapter, themeName));
   const model = useMemo(() => {
     if (!highlight) return null;
     try {

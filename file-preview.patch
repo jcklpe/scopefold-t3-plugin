@@ -11,7 +11,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
  import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
  import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 +import { BracketFilePreview, bracketPreviewLanguage } from "../bracket-guides/BracketFilePreview";
-+import { useTrackedSourceFile } from "../bracket-guides/useTrackedSourceFile";
++import { useEditableBracketColors } from "../bracket-guides/useEditableBracketColors";
  import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
  import { useFilesystemReadAccess } from "~/state/filesystem";
 @@ -51,5 +54,5 @@
@@ -21,76 +21,27 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +import { BracketsIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
  import * as Schema from "effect/Schema";
  import {
-@@ -930,4 +933,5 @@
-   cwd: string;
-   relativePath: string;
-+  savePath?: string;
-   composerDraftTarget: ScopedThreadRef | DraftId;
-   contents: string;
-@@ -950,4 +954,5 @@
-   cwd,
-   relativePath,
-+  savePath = relativePath,
-   composerDraftTarget,
-   contents,
-@@ -978,13 +983,16 @@
-   const surfaceRef = useRef<HTMLDivElement>(null);
-   const selectionFrameRef = useRef<number | null>(null);
--  const saveTarget = { environmentId, cwd, relativePath };
--  useFileSaveSession(saveTarget, onPendingChange);
-+  const saveTarget = { environmentId, cwd, relativePath: savePath };
-+  const onSourcePending = useStableCallback((_path: string, pending: boolean) =>
-+    onPendingChange(relativePath, pending),
+@@ -1004,4 +1007,9 @@
+   const { ready: editable, onPostRender: onEditablePostRender } =
+     useEditableAfterHighlight(externalFile);
++  const setScopefoldSurface = useEditableBracketColors(
++    relativePath,
++    editedContents ?? externalFile.contents,
++    diffThemeName,
 +  );
-+  useFileSaveSession(saveTarget, onSourcePending);
-   // Retain file identity for echoed editor changes; only external changes replace the editor's draft.
-   const [externalFile, setExternalFile] = useState(() =>
--    editableFileContents(environmentId, cwd, relativePath, contents),
-+    editableFileContents(environmentId, cwd, savePath, contents),
-   );
-   const [editedContents, setEditedContents] = useState<string | null>(null);
-   if (contents !== (editedContents ?? externalFile.contents)) {
--    setExternalFile(editableFileContents(environmentId, cwd, relativePath, contents));
-+    setExternalFile(editableFileContents(environmentId, cwd, savePath, contents));
-     setEditedContents(null);
-     // A reload from disk can remove the line a comment draft sits on; the draft would stay
-@@ -1031,7 +1039,7 @@
-       return;
-     }
--    if (file.contents === getProjectFileContents(environmentId, cwd, relativePath)) return;
-+    if (file.contents === getProjectFileContents(environmentId, cwd, savePath)) return;
-     setEditedContents(file.contents);
--    setProjectFileQueryData(environmentId, cwd, relativePath, file.contents);
-+    setProjectFileQueryData(environmentId, cwd, savePath, file.contents);
-     changeFileSaveSession(saveTarget, file.contents);
-     if (!nextLineAnnotations) return;
-@@ -1369,4 +1377,5 @@
+   const editorRef = useRef<FileEditor | null>(null);
+   const editorOptions: EditorOptions<"file", FileCommentAnnotationGroup, undefined> = {
+@@ -1162,2 +1170,3 @@
+     onPostRender(fileContainer, instance, phase);
+     onEditablePostRender(instance.file, phase);
++    setScopefoldSurface(phase === "unmount" ? null : fileContainer);
+@@ -1369,4 +1378,5 @@
    const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
    const wordWrap = wordWrapOverride ?? defaultWordWrap;
 +  const [bracketPreview, setBracketPreview] = useState<{ path: string; revealId: number; enabled: boolean } | null>(null);
    const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
    const primaryEnvironmentId = usePrimaryEnvironmentId();
-@@ -1399,4 +1408,10 @@
-   const isHostFile =
-     attachment !== undefined || (relativePath !== null && isHostPath(relativePath));
-+  const tracksSource = isHostFile && attachment === undefined && relativePath !== null &&
-+    !isMedia && !isDocument && !isPdf && !isMarkdownPreviewFile(relativePath);
-+  const trackedSource = useTrackedSourceFile(environmentId, projectId, tracksSource ? relativePath : null);
-+  const sourceCwd = trackedSource?.cwd ?? cwd;
-+  const sourcePath = trackedSource?.path ?? relativePath;
-+  const isWorkspaceSource = !isHostFile || trackedSource !== undefined;
-   const fileAccess = useFilesystemReadAccess(environmentId, m);
-   const { canReadFiles } = fileAccess;
-@@ -1404,6 +1419,6 @@
-   const file = useProjectFileQuery(
-     environmentId,
--    cwd,
--    relativePath,
-+    sourceCwd,
-+    sourcePath,
-     attachment === undefined && relativePath !== null,
-     m,
-@@ -1503,7 +1518,14 @@
+@@ -1503,4 +1513,11 @@
      !renderBrowserFile &&
      !isDocument;
 +  const bracketLanguage = showsRawText && !file.data?.truncated && !selectedFilePending
@@ -102,18 +53,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +      : revealLine === null);
    const mayOpenEditor =
      previewPath !== null &&
--    !isHostFile &&
-+    isWorkspaceSource &&
-     canWriteFiles &&
-     file.error === null &&
-@@ -1637,5 +1659,5 @@
-       !selectedFilePending
-       ? revisionedQuery(
--          getProjectFileQueryAtom(environmentId, cwd, relativePath),
-+          getProjectFileQueryAtom(environmentId, sourceCwd, sourcePath),
-           workspaceMutationId,
-         )
-@@ -1775,4 +1797,26 @@
+@@ -1775,4 +1792,26 @@
              >
                <WrapTextIcon className="size-3.5" />
 +            </FileSurfaceAction>
@@ -140,19 +80,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +              <BracketsIcon className="size-3.5" />
              </FileSurfaceAction>
            ) : null}
-@@ -1844,5 +1888,10 @@
-         </div>
-       ) : null}
--      {relativePath && !attachment && !isHostFile && !canWriteFiles && !fileAccess.isPending ? (
-+      {bracketLanguage && !isWorkspaceSource ? (
-+        <div className="shrink-0 border-b px-3 py-1.5 text-2xs text-muted-foreground">
-+          <T>This file is outside the project’s folders and opens read-only.</T>
-+        </div>
-+      ) : null}
-+      {relativePath && isWorkspaceSource && !canWriteFiles && !fileAccess.isPending ? (
-         <div className="shrink-0 border-b px-3 py-1.5 text-2xs text-muted-foreground">
-           <T>Read-only connection. Unsaved edits are kept until write access returns.</T>
-@@ -2014,5 +2063,12 @@
+@@ -2014,5 +2053,12 @@
              </div>
            ) : relativePath && file.data ? (
 -            renderMermaid ? (
@@ -166,29 +94,3 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +            ) : renderMermaid ? (
                <Suspense fallback={<FileSurfaceLoading />}>
                  <MermaidFilePreview text={file.data.contents} />
-@@ -2043,5 +2099,5 @@
-             ) : file.data.truncated ||
-               file.data.readOnly === true ||
--              isHostFile ||
-+              !isWorkspaceSource ||
-               !canWriteFiles ? (
-               <WorkspaceSourcePreview
-@@ -2056,9 +2112,16 @@
-               <DiffWorkerPoolProvider>
-                 <EditableFileSurface
--                  key={`${threadRef.threadId}:${relativePath}:${resolvedTheme}`}
-+                  key={JSON.stringify([
-+                    threadRef.threadId,
-+                    relativePath,
-+                    sourceCwd,
-+                    sourcePath,
-+                    resolvedTheme,
-+                  ])}
-                   environmentId={environmentId}
-                   projectId={projectId}
--                  cwd={cwd}
-+                  cwd={sourceCwd}
-                   relativePath={relativePath}
-+                  savePath={sourcePath ?? relativePath}
-                   composerDraftTarget={composerDraftTarget}
-                   contents={file.data.contents}

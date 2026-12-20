@@ -4,7 +4,7 @@
 
 Adds scope tints, guides, and inline folding to supported code blocks in chat. Hover a tint column, bracket, or fold control to trace that scope. Its descendants have solid guides and unrelated scopes have dotted guides. Folding keeps both brackets and trailing punctuation on one line. Hover a folded pair to give the ellipsis more room. The code block's Copy button copies the source with all folds expanded.
 
-Supported files open in **Scopefold preview** with source line numbers. Click **Edit file** for a writable file in the active workspace. On a local T3 connection, this also works for folders added under the project’s **Repositories** settings. T3 focuses the source editor and autosaves your edits. Use the brackets icon to return to Scopefold. Files outside the project’s folders open read-only. Links to specific lines open the regular file view so T3 can reveal the line.
+Supported files open in **Scopefold preview** with source line numbers. Click **Edit file** for a writable workspace file. T3 focuses the source editor and autosaves your edits. Matching brackets keep their nesting colors in the editor. Use the brackets icon to return to the folding preview. Links to specific lines open the regular file view so T3 can reveal the line. [My T3 Frontend](https://github.com/jcklpe/my-t3-custom-frontend) also enables editing in local tracked folders through a separate frontend patch.
 
 ## Demos
 
