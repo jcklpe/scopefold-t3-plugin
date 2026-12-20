@@ -54,3 +54,25 @@ it("uses the indent band under the pointer on the same line", async () => {
   root.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
   expect(root.querySelector(".bracket-connected")).toBeNull();
 });
+
+it("keeps the fold carets to the left of the source at every indentation", async () => {
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```json\n" + json + "\n```"} />,
+    { router: false },
+  );
+  await expect.element(screen.getByRole("button", { name: "Fold { on line 2" })).toBeVisible();
+
+  for (const caret of document.querySelectorAll<HTMLButtonElement>(".bracket-fold")) {
+    const source = caret.parentElement!.querySelector("[data-bracket-text]")!;
+    const walker = document.createTreeWalker(source, NodeFilter.SHOW_TEXT);
+    let token = walker.nextNode();
+    while (token && !/\S/.test(token.textContent ?? "")) token = walker.nextNode();
+    expect(token).not.toBeNull();
+
+    const offset = token!.textContent!.search(/\S/);
+    const character = document.createRange();
+    character.setStart(token!, offset);
+    character.setEnd(token!, offset + 1);
+    expect(caret.getBoundingClientRect().right).toBeLessThan(character.getBoundingClientRect().left);
+  }
+});
