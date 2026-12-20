@@ -1,0 +1,46 @@
+.code-mirror-source-editor .cm-gutter.cm-foldGutter .cm-gutterElement {
+  min-width: 16px;
+  text-align: center;
+}
+
+.scopefold-editor-chevron,
+.scopefold-editor-ellipsis,
+.scopefold-editor-bracket[data-scopefold-folded] {
+  cursor: pointer;
+}
+
+.scopefold-editor-bracket,
+.scopefold-editor-bracket * {
+  color: var(--scopefold-bracket-color) !important;
+}
+
+.scopefold-editor-guide-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.scopefold-editor-ellipsis {
+  margin: 0 0.08em;
+  padding: 0 0.2em;
+  border: 1px solid currentColor;
+  border-radius: 0.3em;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  transition: padding 120ms ease-out;
+}
+
+.scopefold-editor-ellipsis:hover,
+.scopefold-editor-ellipsis:focus-visible {
+  padding-inline: 0.38em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scopefold-editor-ellipsis {
+    transition: none;
+  }
+}

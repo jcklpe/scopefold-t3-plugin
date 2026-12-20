@@ -10,6 +10,7 @@ import {
 import { countColumn, StateEffect, StateField, type EditorState } from "@codemirror/state";
 import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
 
+import { tokenMarks } from "../code-mirror/sourceSyntax";
 import { canShowBracketGuides } from "./BracketGuideBlock";
 import { editorGuide } from "./editorGuide";
 import {
@@ -70,25 +71,7 @@ function bracketMark(pair: BracketPair, side: "open" | "close", folded: boolean)
 }
 
 function decorate(state: EditorState, model: Model, hovered: number | null): DecorationSet {
-  const marks = model.tokens.flatMap((token) => {
-    const style = token.fontStyle ?? 0;
-    if (!token.color && style <= 0) return [];
-    if (token.end <= token.start || token.end > state.doc.length) return [];
-    return [
-      Decoration.mark({
-        attributes: {
-          style: [
-            token.color && `color:${token.color}`,
-            style > 0 && style & 1 && "font-style:italic",
-            style > 0 && style & 2 && "font-weight:bold",
-            style > 0 && style & 4 && "text-decoration:underline",
-          ]
-            .filter(Boolean)
-            .join(";"),
-        },
-      }).range(token.start, token.end),
-    ];
-  });
+  const marks = tokenMarks(state, model.tokens);
   const parent = model.scopes.find(({ pair }) => pair.open.start === hovered)?.pair;
   const rows = new Map<number, string[]>();
   for (const { pair, first, last, rail } of model.scopes) {
