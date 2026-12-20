@@ -25,8 +25,10 @@ function textRange(row: HTMLElement, start: number, end: number): Range | undefi
   }
 }
 
-export function useEditableBracketColors(path: string, contents: string, theme: string) {
+export function useEditableBracketColors(path: string, initialContents: string, theme: string) {
   const [container, setContainer] = useState<HTMLElement | null>(null);
+  const [editorContents, setEditorContents] = useState<string | null>(null);
+  const contents = editorContents ?? initialContents;
   useEffect(() => {
     const root = container?.shadowRoot;
     const language = bracketPreviewLanguage(path, contents);
@@ -104,5 +106,5 @@ export function useEditableBracketColors(path: string, contents: string, theme: 
     };
   }, [container, contents, path, theme]);
 
-  return setContainer;
+  return { setContainer, setEditorContents };
 }

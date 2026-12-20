@@ -21,28 +21,29 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +import { BracketsIcon, FolderTree, Globe2, WrapTextIcon } from "lucide-react";
  import * as Schema from "effect/Schema";
  import {
-@@ -1004,4 +1007,9 @@
+@@ -1004,7 +1007,10 @@
    const { ready: editable, onPostRender: onEditablePostRender } =
      useEditableAfterHighlight(externalFile);
-+  const setScopefoldSurface = useEditableBracketColors(
-+    relativePath,
-+    editedContents ?? externalFile.contents,
-+    diffThemeName,
-+  );
++  const scopefold = useEditableBracketColors(relativePath, externalFile.contents, diffThemeName);
    const editorRef = useRef<FileEditor | null>(null);
    const editorOptions: EditorOptions<"file", FileCommentAnnotationGroup, undefined> = {
-@@ -1161,3 +1169,4 @@
++    onChange: ({ file }) => scopefold.setEditorContents(file.contents),
+     onAttach: (editor) => {
++      scopefold.setEditorContents(editor.getText());
+       editorRef.current = editor;
+       onEditorChange(editor);
+@@ -1161,3 +1167,4 @@
    const handlePostRender: FilePostRender = (fileContainer, instance, phase) => {
-+    setScopefoldSurface(phase === "unmount" ? null : fileContainer);
++    scopefold.setContainer(phase === "unmount" ? null : fileContainer);
      onPostRender(fileContainer, instance, phase);
      onEditablePostRender(instance.file, phase);
-@@ -1369,4 +1378,5 @@
+@@ -1369,4 +1376,5 @@
    const [wordWrapOverride, setWordWrapOverride] = useState<boolean | null>(null);
    const wordWrap = wordWrapOverride ?? defaultWordWrap;
 +  const [bracketPreview, setBracketPreview] = useState<{ path: string; revealId: number; enabled: boolean } | null>(null);
    const canOperatePreview = useEnvironmentScope(environmentId, AuthPreviewOperateScope);
    const primaryEnvironmentId = usePrimaryEnvironmentId();
-@@ -1503,4 +1513,11 @@
+@@ -1503,4 +1511,11 @@
      !renderBrowserFile &&
      !isDocument;
 +  const bracketLanguage = showsRawText && !file.data?.truncated && !selectedFilePending
@@ -54,7 +55,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +      : revealLine === null);
    const mayOpenEditor =
      previewPath !== null &&
-@@ -1775,4 +1792,26 @@
+@@ -1775,4 +1790,26 @@
              >
                <WrapTextIcon className="size-3.5" />
 +            </FileSurfaceAction>
@@ -81,7 +82,7 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +              <BracketsIcon className="size-3.5" />
              </FileSurfaceAction>
            ) : null}
-@@ -2014,5 +2053,12 @@
+@@ -2014,5 +2051,12 @@
              </div>
            ) : relativePath && file.data ? (
 -            renderMermaid ? (
