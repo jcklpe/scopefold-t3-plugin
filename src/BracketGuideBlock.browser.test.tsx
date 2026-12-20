@@ -13,6 +13,7 @@ it("folds inline, preserves the closing punctuation, and copies the original sou
   );
   const fold = screen.getByRole("button", { name: "Fold { on line 2" });
   await fold.click();
+  await expect.element(screen.getByRole("button", { name: "Expand { on line 2" })).toBeVisible();
   const block = document.querySelector(".bracket-guide-block")!;
   const row = [...block.querySelectorAll("[data-bracket-row]")].find(node => node.textContent?.includes('"one"'))!;
   expect(row.textContent?.trim()).toBe('"one": {…},');
@@ -136,6 +137,7 @@ it("gives the folded placeholder more room on hover, then returns to its resting
     { router: false },
   );
   await screen.getByRole("button", { name: "Fold [ on line 4" }).click();
+  await expect.element(screen.getByRole("button", { name: "Expand [ on line 4" })).toBeVisible();
   const root = document.querySelector(".bracket-source")!;
   const placeholder = root.querySelector<HTMLElement>(".bracket-fold-placeholder")!;
   const end = root.querySelector<HTMLElement>(`[data-bracket-glyph="close"][data-pair="${placeholder.dataset.pair}"]`)!;
@@ -151,32 +153,42 @@ it("gives the folded placeholder more room on hover, then returns to its resting
   await vi.waitFor(() => expect(leftEdge()).toBeLessThan(rest + 0.5));
 });
 
-it("transitions the block height in both directions and honors reduced motion", async () => {
+it("animates the real rows and moves the following lines in both directions", async () => {
   await using screen = await render(
     <ChatMarkdown cwd={undefined} text={"```json\n" + json + "\n```"} />,
     { router: false },
   );
-  const fold = screen.getByRole("button", { name: "Fold [ on line 4" });
-  await expect.element(fold).toBeVisible();
-  const frame = document.querySelector<HTMLElement>(".bracket-fold-motion")!;
-  const height = () => frame.getBoundingClientRect().height;
-  const expanded = height();
+  const opening = screen.getByRole("button", { name: "Fold [ on line 4" });
+  const closing = screen.getByRole("button", { name: "Expand [ on line 4" });
+  await expect.element(opening).toBeVisible();
+  const root = document.querySelector(".bracket-source")!;
+  const next = [...root.querySelectorAll<HTMLElement>("[data-bracket-row]")].find(row => row.textContent?.includes('"two"'))!;
+  const nextY = () => next.getBoundingClientRect().top;
+  const expandedY = nextY();
 
-  async function toggleAndCheck(from: number, goingDown: boolean) {
-    const started = new Promise<Event>(resolve => frame.addEventListener("transitionrun", resolve, { once: true }));
-    frame.querySelector<HTMLButtonElement>('[aria-label$="[ on line 4"]')!.click();
-    await started;
-    expect(frame.dataset.foldMotion).toBe("running");
-    expect(Math.abs(height() - from)).toBeLessThan(Math.abs(parseFloat(frame.style.height) - from));
-    await vi.waitFor(() => expect(frame.style.height).toBe(""));
-    expect(goingDown ? height() < from : height() > from).toBe(true);
-  }
+  await opening.click();
+  await vi.waitFor(() => {
+    const moving = root.querySelector<HTMLElement>("[data-fold-row-motion]");
+    expect(moving?.inert).toBe(true);
+    expect(moving?.getAnimations()).toHaveLength(1);
+    expect(nextY()).toBeLessThan(expandedY);
+  });
+  await expect.element(closing).toBeVisible();
+  const collapsedY = nextY();
 
-  await toggleAndCheck(expanded, true);
-  await toggleAndCheck(height(), false);
+  await closing.click();
+  await vi.waitFor(() => {
+    const moving = root.querySelector<HTMLElement>("[data-fold-row-motion]");
+    expect(moving?.inert).toBe(false);
+    expect(moving?.getAnimations()).toHaveLength(1);
+    expect(nextY()).toBeGreaterThan(collapsedY);
+  });
+  await vi.waitFor(() => expect(root.querySelector("[data-fold-row-motion]")).toBeNull());
+  expect(nextY()).toBeCloseTo(expandedY);
+
   using reduceMotion = vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
-  await fold.click();
+  await opening.click();
+  await expect.element(closing).toBeVisible();
   expect(reduceMotion).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
-  expect(frame.dataset.foldMotion).toBeUndefined();
-  expect(height()).toBeLessThan(expanded);
+  expect(root.querySelector("[data-fold-row-motion]")).toBeNull();
 });

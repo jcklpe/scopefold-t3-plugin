@@ -2,14 +2,6 @@
   --bracket-rail: 0.85ch;
 }
 
-.bracket-guide-block .bracket-fold-motion[data-fold-motion] {
-  overflow: clip;
-}
-
-.bracket-guide-block .bracket-fold-motion[data-fold-motion="running"] {
-  transition: height 160ms cubic-bezier(0.22, 0.68, 0.3, 1);
-}
-
 .bracket-guide-block .bracket-source {
   display: block;
   tab-size: 4;
@@ -36,6 +28,12 @@
   position: relative;
   min-height: 1lh;
   padding-inline-start: max(2.25ch, calc(var(--bracket-rail) + 12px));
+}
+
+/* Keep the rows in normal flow so the following lines move as the fold grows or shrinks. */
+.bracket-guide-block [data-fold-row-motion] {
+  min-height: 0;
+  overflow: clip;
 }
 
 .bracket-guide-block .bracket-layer {
@@ -97,7 +95,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bracket-guide-block .bracket-fold-motion[data-fold-motion="running"],
   .bracket-guide-block .bracket-fold::before,
   .bracket-guide-block .bracket-fold-placeholder {
     transition: none;
