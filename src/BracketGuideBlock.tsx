@@ -186,6 +186,8 @@ function BracketSource({ code, pairs, tokens, styled }: {
   const pieces = useMemo(() => piecesFor(code, tokens, styled, pairs), [code, tokens, styled, pairs]);
   const openings = useMemo(() => pairs.filter(pair => pair.multiline), [pairs]);
   const element = useRef<HTMLSpanElement>(null);
+  const foldMotion = useRef<HTMLDivElement>(null);
+  const nextFoldHeight = useRef<number | null>(null);
   const tints = useRef<SVGSVGElement>(null);
   const guides = useRef<SVGSVGElement>(null);
   const layout = useRef<BracketLayout | null>(null);
@@ -239,7 +241,36 @@ function BracketSource({ code, pairs, tokens, styled }: {
     };
   }, [pairs, rows]);
 
+  useLayoutEffect(() => {
+    const frame = foldMotion.current;
+    const from = nextFoldHeight.current;
+    nextFoldHeight.current = null;
+    if (!frame || from === null) return;
+    const to = frame.firstElementChild?.getBoundingClientRect().height;
+    if (to === undefined || Math.abs(to - from) < 1) return;
+
+    frame.dataset.foldMotion = "start";
+    frame.style.height = `${from}px`;
+    frame.getBoundingClientRect();
+    frame.dataset.foldMotion = "running";
+    frame.style.height = `${to}px`;
+
+    let disposed = false;
+    function reset() {
+      if (disposed || !frame) return;
+      delete frame.dataset.foldMotion;
+      frame.style.removeProperty("height");
+    }
+    // Reading the animation flushes the new style. A reduced-motion override may skip the transition.
+    void Promise.allSettled(frame.getAnimations().map(animation => animation.finished)).then(reset);
+    return () => { reset(); disposed = true; };
+  }, [rows]);
+
   function toggle(pair: BracketPair) {
+    const frame = foldMotion.current;
+    if (frame && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      nextFoldHeight.current = frame.getBoundingClientRect().height;
+    }
     const updated = new Set(folded);
     if (updated.has(pair.open.start)) updated.delete(pair.open.start);
     else updated.add(pair.open.start);
@@ -248,76 +279,78 @@ function BracketSource({ code, pairs, tokens, styled }: {
 
   return (
     <div className="chat-markdown-shiki bracket-guide-block">
-      <pre className="diffs" tabIndex={0}>
-        <span
-          className="bracket-source"
-          ref={element}
-          onPointerMove={event => {
-            if (!layout.current || event.pointerType === "touch") return;
-            const id = scopeAt(event.nativeEvent, layout.current);
-            if (id === hovered.current) return;
-            hovered.current = id;
-            draw();
-          }}
-          onPointerLeave={() => { hovered.current = null; draw(); }}
-          onBlur={event => {
-            if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
-            focused.current = null;
-            draw();
-          }}
-        >
-          <svg className="bracket-layer" ref={tints} aria-hidden="true" />
-          <code>
-            {rows.map(row => {
-              const controls = openings.filter(pair => row.parts.some(part =>
-                !("fold" in part) && part.start <= pair.open.start && pair.open.start < part.end));
-              return (
-                <span data-bracket-row="" key={row.key}>
-                  {controls.map((pair, index) => {
-                    const lineStart = code.lastIndexOf("\n", pair.open.start - 1) + 1;
-                    const prefix = code.slice(lineStart, pair.open.start);
-                    const indent = indentation(prefix.match(/^[ \t]*/)?.[0] ?? "") + index * 3;
-                    const expanded = !folded.has(pair.open.start);
-                    return (
-                      <button
-                        key={pair.open.start}
-                        className="bracket-fold"
-                        type="button"
-                        aria-expanded={expanded}
-                        aria-label={`${expanded ? "Fold" : "Expand"} ${code.slice(pair.open.start, pair.open.end)} on line ${code.slice(0, lineStart).split("\n").length}`}
-                        data-pair={pair.open.start}
-                        data-indent={indent}
-                        data-starts-line={prefix.trim().length === 0}
-                        data-thread-find-ignore=""
-                        style={{ "--bracket-indent": indent, "--bracket-color": pair.color } as CSSProperties}
-                        onFocus={event => {
-                          focused.current = event.currentTarget.matches(":focus-visible") ? pair.open.start : null;
-                          draw();
-                        }}
-                        onClick={() => toggle(pair)}
-                      />
-                    );
-                  })}
-                  <span data-bracket-text="">
-                    {row.parts.map(part => "fold" in part
-                      ? <span
-                          key={part.fold.open.end}
-                          className="bracket-fold-placeholder"
-                          data-pair={part.fold.open.start}
+      <div className="bracket-fold-motion" ref={foldMotion}>
+        <pre className="diffs" tabIndex={0}>
+          <span
+            className="bracket-source"
+            ref={element}
+            onPointerMove={event => {
+              if (!layout.current || event.pointerType === "touch") return;
+              const id = scopeAt(event.nativeEvent, layout.current);
+              if (id === hovered.current) return;
+              hovered.current = id;
+              draw();
+            }}
+            onPointerLeave={() => { hovered.current = null; draw(); }}
+            onBlur={event => {
+              if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+              focused.current = null;
+              draw();
+            }}
+          >
+            <svg className="bracket-layer" ref={tints} aria-hidden="true" />
+            <code>
+              {rows.map(row => {
+                const controls = openings.filter(pair => row.parts.some(part =>
+                  !("fold" in part) && part.start <= pair.open.start && pair.open.start < part.end));
+                return (
+                  <span data-bracket-row="" key={row.key}>
+                    {controls.map((pair, index) => {
+                      const lineStart = code.lastIndexOf("\n", pair.open.start - 1) + 1;
+                      const prefix = code.slice(lineStart, pair.open.start);
+                      const indent = indentation(prefix.match(/^[ \t]*/)?.[0] ?? "") + index * 3;
+                      const expanded = !folded.has(pair.open.start);
+                      return (
+                        <button
+                          key={pair.open.start}
+                          className="bracket-fold"
+                          type="button"
+                          aria-expanded={expanded}
+                          aria-label={`${expanded ? "Fold" : "Expand"} ${code.slice(pair.open.start, pair.open.end)} on line ${code.slice(0, lineStart).split("\n").length}`}
+                          data-pair={pair.open.start}
+                          data-indent={indent}
+                          data-starts-line={prefix.trim().length === 0}
                           data-thread-find-ignore=""
-                          style={{ "--bracket-color": part.fold.color } as CSSProperties}
-                        >
-                          <span className="bracket-ellipsis" aria-label="Folded code">…</span>
-                        </span>
-                      : <Fragment key={part.start}>{renderRange(code, pieces, part)}</Fragment>)}
+                          style={{ "--bracket-indent": indent, "--bracket-color": pair.color } as CSSProperties}
+                          onFocus={event => {
+                            focused.current = event.currentTarget.matches(":focus-visible") ? pair.open.start : null;
+                            draw();
+                          }}
+                          onClick={() => toggle(pair)}
+                        />
+                      );
+                    })}
+                    <span data-bracket-text="">
+                      {row.parts.map(part => "fold" in part
+                        ? <span
+                            key={part.fold.open.end}
+                            className="bracket-fold-placeholder"
+                            data-pair={part.fold.open.start}
+                            data-thread-find-ignore=""
+                            style={{ "--bracket-color": part.fold.color } as CSSProperties}
+                          >
+                            <span className="bracket-ellipsis" aria-label="Folded code">…</span>
+                          </span>
+                        : <Fragment key={part.start}>{renderRange(code, pieces, part)}</Fragment>)}
+                    </span>
                   </span>
-                </span>
-              );
-            })}
-          </code>
-          <svg className="bracket-layer bracket-lines" ref={guides} aria-hidden="true" />
-        </span>
-      </pre>
+                );
+              })}
+            </code>
+            <svg className="bracket-layer bracket-lines" ref={guides} aria-hidden="true" />
+          </span>
+        </pre>
+      </div>
     </div>
   );
 }

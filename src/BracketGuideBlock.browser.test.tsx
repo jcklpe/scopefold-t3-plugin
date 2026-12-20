@@ -150,3 +150,33 @@ it("gives the folded placeholder more room on hover, then returns to its resting
   exit();
   await vi.waitFor(() => expect(leftEdge()).toBeLessThan(rest + 0.5));
 });
+
+it("transitions the block height in both directions and honors reduced motion", async () => {
+  await using screen = await render(
+    <ChatMarkdown cwd={undefined} text={"```json\n" + json + "\n```"} />,
+    { router: false },
+  );
+  const fold = screen.getByRole("button", { name: "Fold [ on line 4" });
+  await expect.element(fold).toBeVisible();
+  const frame = document.querySelector<HTMLElement>(".bracket-fold-motion")!;
+  const height = () => frame.getBoundingClientRect().height;
+  const expanded = height();
+
+  async function toggleAndCheck(from: number, goingDown: boolean) {
+    const started = new Promise<Event>(resolve => frame.addEventListener("transitionrun", resolve, { once: true }));
+    frame.querySelector<HTMLButtonElement>('[aria-label$="[ on line 4"]')!.click();
+    await started;
+    expect(frame.dataset.foldMotion).toBe("running");
+    expect(Math.abs(height() - from)).toBeLessThan(Math.abs(parseFloat(frame.style.height) - from));
+    await vi.waitFor(() => expect(frame.style.height).toBe(""));
+    expect(goingDown ? height() < from : height() > from).toBe(true);
+  }
+
+  await toggleAndCheck(expanded, true);
+  await toggleAndCheck(height(), false);
+  using reduceMotion = vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  await fold.click();
+  expect(reduceMotion).toHaveBeenCalledWith("(prefers-reduced-motion: reduce)");
+  expect(frame.dataset.foldMotion).toBeUndefined();
+  expect(height()).toBeLessThan(expanded);
+});
