@@ -1,9 +1,22 @@
 .code-mirror-source-editor .cm-gutter.cm-foldGutter .cm-gutterElement {
   min-width: 16px;
-  text-align: center;
+  align-content: start;
 }
 
-.scopefold-editor-chevron,
+.code-mirror-source-editor .cm-foldGutter .scopefold-editor-chevron {
+  display: grid;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 1lh;
+  padding: 0;
+  cursor: pointer;
+}
+
+.scopefold-editor-chevron svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
 .scopefold-editor-ellipsis,
 .scopefold-editor-bracket[data-scopefold-folded] {
   cursor: pointer;

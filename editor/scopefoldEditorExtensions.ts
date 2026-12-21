@@ -177,7 +177,22 @@ export const scopefoldEditorExtensions = [
     markerDOM(open) {
       const marker = document.createElement("span");
       marker.className = "scopefold-editor-chevron";
-      marker.textContent = open ? "⌄" : "›";
+      marker.dataset.foldState = open ? "expanded" : "collapsed";
+      marker.title = open ? "Fold line" : "Unfold line";
+
+      const namespace = "http://www.w3.org/2000/svg";
+      const icon = document.createElementNS(namespace, "svg");
+      icon.setAttribute("viewBox", "0 0 12 12");
+      icon.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(namespace, "path");
+      path.setAttribute("d", open ? "M2 4 L6 8 L10 4" : "M4 2 L8 6 L4 10");
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "1.5");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("stroke-linejoin", "round");
+      icon.append(path);
+      marker.append(icon);
       return marker;
     },
     foldingChanged: (update) =>

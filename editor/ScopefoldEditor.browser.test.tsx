@@ -25,9 +25,7 @@ it("keeps the source available to copy and save while a range is folded", async 
     </div>,
   );
   const openFolds = () =>
-    Array.from(screen.container.querySelectorAll<HTMLElement>(".scopefold-editor-chevron")).filter(
-      (element) => element.textContent === "⌄",
-    );
+    screen.container.querySelectorAll<HTMLElement>('.scopefold-editor-chevron[data-fold-state="expanded"]');
   await expect.poll(() => openFolds().length).toBe(2);
   await userEvent.click(openFolds()[1]!);
   await expect.element(screen.getByRole("button", { name: "Unfold code" })).toBeVisible();
@@ -102,4 +100,61 @@ it("routes an active guide under the code before its opening bracket", async () 
   expect(bridge).toBeGreaterThan(join!);
   expect(bridge).toBeGreaterThanOrEqual(prefix.bottom - origin - 0.5);
   expect(bottom).toBeGreaterThan(bridge!);
+});
+
+it.each([
+  { font: "monospace", fontSize: "13px", lineHeight: "1.5", wrapped: false },
+  { font: '"Monaspace Xenon NF", monospace', fontSize: "24px", lineHeight: "1.7", wrapped: true },
+])("aligns the fold chevron to the first visual row at $fontSize", async ({ font, fontSize, lineHeight, wrapped }) => {
+  const contents = "orders_for_the_week_with_a_long_name = [\n    42,\n]\n";
+  await using screen = await render(
+    <div
+      style={{
+        height: 360,
+        width: wrapped ? 260 : 500,
+        display: "flex",
+        flexDirection: "column",
+        "--font-mono": font,
+        "--diffs-font-size": fontSize,
+        "--diffs-line-height": lineHeight,
+      } as React.CSSProperties}
+    >
+      <CodeMirrorEditor
+        contents={contents}
+        language="python"
+        theme="pierre-dark"
+        wordWrap={wrapped}
+        revealLine={null}
+        revealRequestId={0}
+        onChange={() => {}}
+        onComment={() => {}}
+        onEditorChange={() => {}}
+      />
+    </div>,
+  );
+
+  const marker = (state: "expanded" | "collapsed") =>
+    Array.from(screen.container.querySelectorAll<HTMLElement>(
+      `.scopefold-editor-chevron[data-fold-state="${state}"]`,
+    )).find((element) => getComputedStyle(element).visibility === "visible");
+  const offsetFromFirstRow = (chevron: HTMLElement) => {
+    const firstLine = screen.container.querySelector<HTMLElement>(".cm-line")!;
+    const visualLineHeight = Number.parseFloat(getComputedStyle(firstLine).lineHeight);
+    const target = firstLine.getBoundingClientRect().top + visualLineHeight / 2;
+    const { top, height } = chevron.querySelector("path")!.getBoundingClientRect();
+    return Math.abs(top + height / 2 - target);
+  };
+
+  await expect.poll(() => marker("expanded"), { timeout: 5000 }).toBeDefined();
+  if (wrapped) {
+    const firstLine = screen.container.querySelector<HTMLElement>(".cm-line")!;
+    expect(firstLine.getBoundingClientRect().height).toBeGreaterThan(
+      Number.parseFloat(getComputedStyle(firstLine).lineHeight) * 1.5,
+    );
+  }
+  await expect.poll(() => offsetFromFirstRow(marker("expanded")!)).toBeLessThan(1);
+
+  await userEvent.click(marker("expanded")!);
+  await expect.poll(() => marker("collapsed")).toBeDefined();
+  await expect.poll(() => offsetFromFirstRow(marker("collapsed")!)).toBeLessThan(1);
 });
