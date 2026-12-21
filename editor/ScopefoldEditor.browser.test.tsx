@@ -2,7 +2,7 @@ import { EditorView } from "@codemirror/view";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
-import { render } from "../../../test/render";
+import { act, render } from "../../../test/render";
 import { CodeMirrorEditor } from "../code-mirror/CodeMirrorEditor";
 import "./editorIntegration";
 
@@ -203,4 +203,50 @@ it("places Python suite controls at their own indentation and tints the body", a
   await userEvent.click(condition!);
   await expect.element(screen.getByRole("button", { name: "Unfold code" })).toBeVisible();
   expect(editor.state.doc.toString()).toBe(contents);
+});
+
+it("rejoins the closing curly bracket after an animated unfold", async () => {
+  const contents = 'orders = [\n    {\n        "name": "Primary",\n        "slots": [\n            42,\n        ],\n    },\n]\n';
+  await using screen = await render(
+    <div style={{ height: 420, display: "flex", flexDirection: "column", "--diffs-font-size": "24px" } as React.CSSProperties}>
+      <CodeMirrorEditor
+        contents={contents}
+        language="python"
+        theme="pierre-dark"
+        wordWrap={false}
+        revealLine={null}
+        revealRequestId={0}
+        onChange={() => {}}
+        onComment={() => {}}
+        onEditorChange={() => {}}
+      />
+    </div>,
+  );
+  const open = contents.indexOf("{");
+  const control = () => screen.container.querySelector<HTMLButtonElement>(`.scopefold-editor-chevron[data-scopefold-pair="${open}"]`)!;
+  const activePath = () => screen.container.querySelector<SVGPathElement>(`[data-scopefold-guide="${open}"][data-scopefold-active-guide]`);
+  const hover = () => control().dispatchEvent(new PointerEvent("pointerenter"));
+  const closingGap = () => {
+    const path = activePath()!;
+    const glyph = screen.container.querySelector(`[data-scopefold-edge="${open}:close"]`)!;
+    const layer = path.ownerSVGElement!.getBoundingClientRect();
+    return layer.top + path.getPointAtLength(path.getTotalLength()).y - glyph.getBoundingClientRect().bottom;
+  };
+  const movingRows = () => screen.container.querySelector(".cm-content")!.getAnimations({ subtree: true }).length;
+
+  await expect.poll(control, { timeout: 5000 }).not.toBeNull();
+  hover();
+  await expect.poll(activePath).not.toBeNull();
+  const originalGap = closingGap();
+  await act(() => control().click());
+  await expect.poll(() => control().dataset.foldState).toBe("collapsed");
+  await expect.poll(movingRows).toBe(0);
+  await act(() => control().click());
+  await expect.poll(movingRows).toBeGreaterThan(0);
+  control().dispatchEvent(new PointerEvent("pointerleave"));
+  await expect.poll(activePath).toBeNull();
+  hover();
+  await expect.poll(activePath).not.toBeNull();
+  await expect.poll(movingRows).toBe(0);
+  await expect.poll(() => Math.abs(closingGap() - originalGap)).toBeLessThan(1);
 });

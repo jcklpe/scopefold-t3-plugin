@@ -1,4 +1,4 @@
-import { foldedRanges } from "@codemirror/language";
+import { foldEffect, foldedRanges, unfoldEffect } from "@codemirror/language";
 import { countColumn, type EditorState } from "@codemirror/state";
 import { EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 
@@ -42,6 +42,7 @@ export function editorGuide(getState: (state: EditorState) => GuideState) {
       private readonly layer: SVGSVGElement;
       private readonly measureGlyph = createGlyphMeasurer();
       private bands: Band[] = [];
+      private foldFrame = 0;
 
       constructor(private readonly view: EditorView) {
         const document = view.dom.ownerDocument;
@@ -60,11 +61,15 @@ export function editorGuide(getState: (state: EditorState) => GuideState) {
           update.viewportChanged ||
           getState(update.state) !== getState(update.startState)
         ) this.measure();
+        if (update.transactions.some((transaction) =>
+          transaction.effects.some((effect) => effect.is(foldEffect) || effect.is(unfoldEffect))
+        )) this.followFold();
       }
 
       destroy() {
         this.view.scrollDOM.removeEventListener("scroll", this.measure);
         this.view.dom.ownerDocument.fonts?.removeEventListener("loadingdone", this.measure);
+        this.view.dom.ownerDocument.defaultView?.cancelAnimationFrame(this.foldFrame);
         this.layer.remove();
       }
 
@@ -192,6 +197,21 @@ export function editorGuide(getState: (state: EditorState) => GuideState) {
         }
         const clip = `inset(${viewport.top - origin.top}px ${origin.right - viewport.left - view.scrollDOM.clientWidth}px ${origin.bottom - viewport.bottom}px ${Math.max(0, (gutter?.right ?? viewport.left) - origin.left)}px)`;
         return { bands, guides, clip };
+      }
+
+      private followFold() {
+        if (this.foldFrame) return;
+        const window = this.view.dom.ownerDocument.defaultView;
+        if (!window) return;
+        this.foldFrame = window.requestAnimationFrame(() => {
+          this.foldFrame = 0;
+          // Flank moves the rendered rows with transforms, which do not trigger CodeMirror geometry updates.
+          this.measure();
+          const rows = this.view.contentDOM.querySelectorAll(".cm-line");
+          if (Array.from(rows).some((row) =>
+            row.getAnimations().some((animation) => animation.pending || animation.playState === "running")
+          )) this.followFold();
+        });
       }
 
       private measure = () => {
