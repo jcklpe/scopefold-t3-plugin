@@ -3,14 +3,14 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
 +++ b/apps/web/src/components/files/FilePreviewPanel.tsx
 @@ -47,2 +47,3 @@
  import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
-+import { BracketFilePreview, bracketPreviewLanguage } from "../bracket-guides/BracketFilePreview";
++import { ScopefoldFilePreview, scopefoldPreviewLanguage } from "../scopefold/ScopefoldFilePreview";
  import { useFilesystemReadAccess } from "~/state/filesystem";
 @@ -1515,6 +1516,9 @@
      !renderMermaid &&
      !(isMarkdown && renderMarkdown) &&
      !(tableDelimiter && renderTable);
-+  const bracketPreview = !mayOpenEditor && revealLine === null && showsRawText && !file.data?.truncated
-+    ? bracketPreviewLanguage(previewPath, file.data?.contents)
++  const scopefoldPreview = !mayOpenEditor && revealLine === null && showsRawText && !file.data?.truncated
++    ? scopefoldPreviewLanguage(previewPath, file.data?.contents)
 +    : null;
    const copyableContents =
      previewPath !== null &&
@@ -20,11 +20,11 @@ diff --git a/apps/web/src/components/files/FilePreviewPanel.tsx b/apps/web/src/c
              </div>
            ) : relativePath && file.data ? (
 -            renderMermaid ? (
-+            bracketPreview ? (
-+              <BracketFilePreview
++            scopefoldPreview ? (
++              <ScopefoldFilePreview
 +                key={relativePath}
 +                code={file.data.contents}
-+                language={bracketPreview}
++                language={scopefoldPreview}
 +                wordWrap={wordWrap}
 +              />
 +            ) : renderMermaid ? (

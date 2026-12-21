@@ -1,7 +1,7 @@
 import { ViewPlugin } from "@codemirror/view";
 
 import { registerCodeMirrorExtension } from "../code-mirror/editorExtensions";
-import { loadBracketLanguage } from "./BracketGuideBlock";
+import { loadBracketLanguage } from "./ScopefoldCodeBlock";
 import { getBracketLanguage } from "./languages";
 import { scopefoldEditorExtensions, setScopefoldParser } from "./scopefoldEditorExtensions";
 import "./scopefoldEditor.css";

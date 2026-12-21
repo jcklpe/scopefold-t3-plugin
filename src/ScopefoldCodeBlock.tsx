@@ -6,7 +6,7 @@ import { bracketLayout, paintGuides, paintTints, scopeAt, type BracketLayout } f
 import {
   matchBrackets, visibleRows, type BracketLanguage, type BracketPair, type CodeRange, type CodeToken,
 } from "./model";
-import "./BracketGuideBlock.css";
+import "./ScopefoldCodeBlock.css";
 
 type Highlight = Awaited<ReturnType<BracketLanguage["load"]>>;
 const loaders = new WeakMap<BracketLanguage, Map<string, Promise<Highlight | null>>>();
@@ -39,14 +39,14 @@ interface Props {
   children: ReactNode;
 }
 
-export function canShowBracketGuides(language: string, code: string) {
+export function canUseScopefold(language: string, code: string) {
   return getBracketLanguage(language) !== undefined && code.length <= MAX_SOURCE_LENGTH &&
     code.split(/\r\n|\r|\n/, MAX_LINES + 1).length <= MAX_LINES;
 }
 
-export function BracketGuideBlock({ language, code, themeName, isStreaming, lineNumbers = false, children }: Props) {
+export function ScopefoldCodeBlock({ language, code, themeName, isStreaming, lineNumbers = false, children }: Props) {
   const adapter = getBracketLanguage(language);
-  if (!adapter || isStreaming || !canShowBracketGuides(language, code)) return children;
+  if (!adapter || isStreaming || !canUseScopefold(language, code)) return children;
   return (
     <PreparedBracketBlock
       adapter={adapter}
@@ -76,7 +76,7 @@ function PreparedBracketBlock({ adapter, code, themeName, lineNumbers, fallback 
       const suites = adapter.suites?.(code, tokens, pairs) ?? [];
       return { pairs: [...pairs, ...suites].sort((a, b) => a.open.start - b.open.start), tokens, styled };
     } catch (error) {
-      console.warn("Could not prepare bracket guides.", error);
+      console.warn("Could not prepare Scopefold.", error);
       return null;
     }
   }, [adapter, code, highlight, lineNumbers]);
@@ -382,7 +382,7 @@ function BracketSource({ code, lineNumbers, pairs, tokens, styled }: {
 
   return (
     <div
-      className="chat-markdown-shiki bracket-guide-block"
+      className="chat-markdown-shiki scopefold-code-block"
       style={lineNumbers ? { "--bracket-number-width": `${String(code.split("\n").length).length + 1.5}ch` } as CSSProperties : undefined}
     >
       <pre className="diffs" tabIndex={0}>

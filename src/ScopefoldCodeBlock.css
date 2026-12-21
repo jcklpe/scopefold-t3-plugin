@@ -1,9 +1,9 @@
-.bracket-guide-block {
+.scopefold-code-block {
   --bracket-rail: 0.85ch;
   --bracket-number-width: 0ch;
 }
 
-.bracket-guide-block .bracket-source {
+.scopefold-code-block .bracket-source {
   display: block;
   tab-size: 4;
   font-variant-ligatures: none;
@@ -13,30 +13,30 @@
   width: max-content;
 }
 
-.chat-markdown-codeblock[data-wrap="true"] .bracket-guide-block .bracket-source {
+.chat-markdown-codeblock[data-wrap="true"] .scopefold-code-block .bracket-source {
   width: 100%;
 }
 
-.bracket-guide-block .bracket-source > code {
+.scopefold-code-block .bracket-source > code {
   display: block;
   position: relative;
   z-index: 1;
   font: inherit;
 }
 
-.bracket-guide-block [data-bracket-row] {
+.scopefold-code-block [data-bracket-row] {
   display: block;
   position: relative;
   min-height: 1lh;
   padding-inline-start: calc(var(--bracket-number-width) + max(2.25ch, calc(var(--bracket-rail) + 12px)));
 }
 
-.bracket-guide-block .bracket-cell {
+.scopefold-code-block .bracket-cell {
   position: absolute;
   visibility: hidden;
   inline-size: 1ch;
 }
-.bracket-guide-block [data-bracket-number]::before {
+.scopefold-code-block [data-bracket-number]::before {
   content: attr(data-bracket-number);
   position: absolute;
   inset-inline-start: 0;
@@ -48,12 +48,12 @@
 }
 
 /* Keep the rows in normal flow so the following lines move as the fold grows or shrinks. */
-.bracket-guide-block [data-fold-row-motion] {
+.scopefold-code-block [data-fold-row-motion] {
   min-height: 0;
   overflow: clip;
 }
 
-.bracket-guide-block .bracket-layer {
+.scopefold-code-block .bracket-layer {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -62,11 +62,11 @@
   pointer-events: none;
 }
 
-.bracket-guide-block .bracket-lines {
+.scopefold-code-block .bracket-lines {
   z-index: 2;
 }
 
-.bracket-guide-block .bracket-fold {
+.scopefold-code-block .bracket-fold {
   position: absolute;
   z-index: 3;
   inset-block-start: 0;
@@ -83,7 +83,7 @@
   cursor: pointer;
 }
 
-.bracket-guide-block .bracket-fold::before {
+.scopefold-code-block .bracket-fold::before {
   content: "";
   width: 6px;
   height: 6px;
@@ -93,67 +93,67 @@
   transition: transform 140ms ease-out;
 }
 
-.bracket-guide-block .bracket-fold[aria-expanded="false"]::before {
+.scopefold-code-block .bracket-fold[aria-expanded="false"]::before {
   transform: rotate(-45deg);
 }
 
-.bracket-guide-block .bracket-fold:focus-visible {
+.scopefold-code-block .bracket-fold:focus-visible {
   outline: 1px solid currentColor;
 }
 
-.bracket-guide-block .bracket-fold-placeholder {
+.scopefold-code-block .bracket-fold-placeholder {
   display: inline-block;
   padding-inline: 0.16ch;
   transition: padding-inline 130ms ease-out;
 }
 
-.bracket-guide-block .bracket-fold-placeholder[data-active] {
+.scopefold-code-block .bracket-fold-placeholder[data-active] {
   padding-inline: 0.55ch;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bracket-guide-block .bracket-fold::before,
-  .bracket-guide-block .bracket-fold-placeholder {
+  .scopefold-code-block .bracket-fold::before,
+  .scopefold-code-block .bracket-fold-placeholder {
     transition: none;
   }
 }
 
-.bracket-guide-block .bracket-ellipsis {
+.scopefold-code-block .bracket-ellipsis {
   color: var(--bracket-color);
   border: 1px solid color-mix(in srgb, currentColor 44%, transparent);
   border-radius: 4px;
   padding: 0 0.35ch;
 }
 
-.bracket-guide-block .bracket-glyph {
+.scopefold-code-block .bracket-glyph {
   display: inline-block;
 }
 
-.bracket-guide-block .bracket-glyph[data-bracket-emphasized] {
+.scopefold-code-block .bracket-glyph[data-bracket-emphasized] {
   -webkit-text-stroke: 0.25px currentColor;
 }
 
-.bracket-guide-block .bracket-baseline {
+.scopefold-code-block .bracket-baseline {
   display: inline-block;
   width: 0;
   height: 0;
   vertical-align: baseline;
 }
 
-.bracket-guide-block .bracket-lines path {
+.scopefold-code-block .bracket-lines path {
   fill: none;
   stroke-width: 1.5;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
-.bracket-guide-block .bracket-lines .bracket-idle {
+.scopefold-code-block .bracket-lines .bracket-idle {
   stroke-width: 1.15;
   stroke-dasharray: 0.08 3.8;
   opacity: 0.56;
 }
 
-.bracket-guide-block .bracket-lines .bracket-child {
+.scopefold-code-block .bracket-lines .bracket-child {
   stroke-width: 1.15;
   opacity: 0.4;
 }
@@ -171,7 +171,7 @@
   line-height: 1.7;
 }
 
-.bracket-file-preview > .bracket-guide-block,
+.bracket-file-preview > .scopefold-code-block,
 .bracket-file-preview > .bracket-file-plain {
   min-width: 100%;
 }
@@ -185,11 +185,11 @@
   overflow-wrap: anywhere;
 }
 
-.bracket-guide-block [data-fold-expand] {
+.scopefold-code-block [data-fold-expand] {
   cursor: pointer;
 }
 
-.bracket-guide-block .bracket-fold-placeholder:focus-visible {
+.scopefold-code-block .bracket-fold-placeholder:focus-visible {
   outline: 1px solid var(--bracket-color);
   border-radius: 4px;
 }

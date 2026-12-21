@@ -10,15 +10,15 @@ With Flank installed, open a supported workspace file and edit it directly. Scop
 
 ### JSON in the file side panel
 
-![The JSON file opens with guides and line numbers. Folding a nested object preserves later source line numbers.](assets/bracket-guides-json.gif)
+![The JSON file opens with guides and line numbers. Folding a nested object preserves later source line numbers.](assets/scopefold-json.gif)
 
 ### Python code block in chat
 
-![Fold a Python function body and its indented suites, then fold a nested dictionary.](assets/bracket-guides-python.gif)
+![Fold a Python function body and its indented suites, then fold a nested dictionary.](assets/scopefold-python.gif)
 
 ## Try it
 
-Paste a fenced block from the [chat demo](examples/chat-demo.md) into T3, or open the [JSON sample](examples/bracket-guides-demo.json) or [Python sample](examples/bracket-guides-demo.py) in a T3 workspace.
+Paste a fenced block from the [chat demo](examples/chat-demo.md) into T3, or open the [JSON sample](examples/scopefold-demo.json) or [Python sample](examples/scopefold-demo.py) in a T3 workspace.
 
 ## Install
 

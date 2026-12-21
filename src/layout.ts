@@ -188,7 +188,7 @@ export function paintGuides(layer: SVGSVGElement, layout: BracketLayout, id: num
       }
       paths.push(shape("path", {
         d: path, stroke: pair.color, class: active ? "bracket-connected" : child ? "bracket-child" : "bracket-idle",
-        "data-bracket-guide": pair.open.start,
+        "data-scopefold-guide": pair.open.start,
         ...(active ? { style: `stroke-width: ${(open.strokeWidth + close.strokeWidth) / 2}px` } : {}),
         ...(!active && !child ? { "stroke-dashoffset": phase } : {}),
       }) as SVGPathElement);

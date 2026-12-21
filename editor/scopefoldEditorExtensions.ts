@@ -10,7 +10,7 @@ import { countColumn, StateEffect, StateField, type EditorState } from "@codemir
 import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from "@codemirror/view";
 
 import { tokenMarks } from "../code-mirror/sourceSyntax";
-import { canShowBracketGuides } from "./BracketGuideBlock";
+import { canUseScopefold } from "./ScopefoldCodeBlock";
 import { editorGuide, type EditorScope } from "./editorGuide";
 import { matchBrackets, type BracketLanguage, type BracketPair, type CodeToken } from "./model";
 
@@ -35,7 +35,7 @@ const emptyModel: Model = { scopes: [], tokens: [], foldable: new Map() };
 function buildModel(state: EditorState, parser: Parser | null): Model {
   if (!parser || state.doc.length > 36_000) return emptyModel;
   const source = state.doc.toString();
-  if (!canShowBracketGuides(parser.language, source)) return emptyModel;
+  if (!canUseScopefold(parser.language, source)) return emptyModel;
   const tokens = parser.tokenize(source);
   const { adapter } = parser;
   const pairs = matchBrackets(source, adapter.rules, adapter.ignore?.(source, tokens) ?? []);

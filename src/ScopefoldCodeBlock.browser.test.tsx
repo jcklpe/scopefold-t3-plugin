@@ -14,7 +14,7 @@ it("folds inline, preserves the closing punctuation, and copies the original sou
   const fold = screen.getByRole("button", { name: "Fold { on line 2" });
   await fold.click();
   await expect.element(screen.getByRole("button", { name: "Expand { on line 2" })).toBeVisible();
-  const block = document.querySelector(".bracket-guide-block")!;
+  const block = document.querySelector(".scopefold-code-block")!;
   const row = [...block.querySelectorAll("[data-bracket-row]")].find(node => node.textContent?.includes('"one"'))!;
   expect(row.textContent?.trim()).toBe('"one": {…},');
   expect(block.textContent).not.toContain("[literal]");
@@ -49,7 +49,7 @@ it("uses the indent band under the pointer on the same line", async () => {
     const x = rect.left + Number(band.getAttribute("x")) + Number(band.getAttribute("width")) / 2;
     rows[4]!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y }));
     const connected = root.querySelector(".bracket-connected");
-    if (connected) active.add(connected.getAttribute("data-bracket-guide")!);
+    if (connected) active.add(connected.getAttribute("data-scopefold-guide")!);
   }
   expect(active.size).toBeGreaterThanOrEqual(3);
   root.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
@@ -278,7 +278,7 @@ it("folds Python delimiters while ignoring strings and comments", async () => {
     );
     await expect.element(screen.getByRole("button", { name: "Fold ( on line 1" })).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Fold [ on line 4" })).toBeVisible();
-    const block = document.querySelector(".bracket-guide-block")!;
+    const block = document.querySelector(".scopefold-code-block")!;
     expect(block.querySelectorAll(".bracket-fold")).toHaveLength(2);
     expect(block.querySelector('[data-bracket-row]:nth-child(2) [data-pair]')).toBeNull();
     expect(block.querySelector('[data-bracket-row]:nth-child(3) [data-pair]')).toBeNull();
