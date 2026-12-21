@@ -1,30 +1,26 @@
 import {
   codeFolding,
   foldEffect,
-  foldGutter,
   foldedRanges,
   foldKeymap,
   foldService,
   unfoldEffect,
 } from "@codemirror/language";
 import { countColumn, StateEffect, StateField, type EditorState } from "@codemirror/state";
-import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
+import { Decoration, EditorView, keymap, WidgetType, type DecorationSet } from "@codemirror/view";
 
 import { tokenMarks } from "../code-mirror/sourceSyntax";
 import { canShowBracketGuides } from "./BracketGuideBlock";
-import { editorGuide } from "./editorGuide";
-import {
-  isDescendant,
-  matchBrackets,
-  type BracketLanguage,
-  type BracketPair,
-  type CodeToken,
-} from "./model";
+import { editorGuide, type EditorScope } from "./editorGuide";
+import { matchBrackets, type BracketLanguage, type BracketPair, type CodeToken } from "./model";
 
 type Tokenize = (source: string) => readonly CodeToken[];
 type Parser = { language: string; adapter: BracketLanguage; tokenize: Tokenize };
-type Scope = { pair: BracketPair; first: number; last: number; rail: number };
-type Model = { scopes: Scope[]; tokens: readonly CodeToken[] };
+type Model = {
+  scopes: EditorScope[];
+  tokens: readonly CodeToken[];
+  foldable: ReadonlyMap<number, EditorScope>;
+};
 type SourceState = {
   parser: Parser | null;
   model: Model;
@@ -34,7 +30,7 @@ type SourceState = {
 
 export const setScopefoldParser = StateEffect.define<Parser>();
 const hoverScope = StateEffect.define<number | null>();
-const emptyModel: Model = { scopes: [], tokens: [] };
+const emptyModel: Model = { scopes: [], tokens: [], foldable: new Map() };
 
 function buildModel(state: EditorState, parser: Parser | null): Model {
   if (!parser || state.doc.length > 36_000) return emptyModel;
@@ -51,11 +47,11 @@ function buildModel(state: EditorState, parser: Parser | null): Model {
       pair,
       first: line.number,
       last: state.doc.lineAt(pair.close.start).number,
-      rail: Math.max(0, (pair.suite?.bodyIndent ?? countColumn(indent, state.tabSize)) - 1),
+      indent: pair.suite?.headerIndent ?? countColumn(indent, state.tabSize),
     };
   });
   const overrides = adapter.decorate?.(source, tokens, pairs) ?? [];
-  return { scopes, tokens: [...tokens, ...overrides] };
+  return { scopes, tokens: [...tokens, ...overrides], foldable: foldableScopes(scopes) };
 }
 
 function bracketMark(pair: BracketPair, side: "open" | "close", folded: boolean) {
@@ -70,43 +66,69 @@ function bracketMark(pair: BracketPair, side: "open" | "close", folded: boolean)
   }).range(pair[side].start, pair[side].end);
 }
 
-function decorate(state: EditorState, model: Model, hovered: number | null): DecorationSet {
-  const marks = tokenMarks(state, model.tokens);
-  const parent = model.scopes.find(({ pair }) => pair.open.start === hovered)?.pair;
-  const rows = new Map<number, string[]>();
-  for (const { pair, first, last, rail } of model.scopes) {
-    const active = pair === parent;
-    const folded = pair.multiline && Boolean(findFold(state, pair.open.end, pair.close.start));
-    if (!pair.suite) {
-      marks.push(bracketMark(pair, "open", folded), bracketMark(pair, "close", folded));
-    }
-    if (!pair.multiline || folded) continue;
-
-    const solid = active || (parent && isDescendant(parent, pair));
-    const color = solid ? pair.color : `color-mix(in srgb, ${pair.color} 68%, transparent)`;
-    const guide = solid
-      ? `linear-gradient(${color},${color})`
-      : `repeating-linear-gradient(to bottom,${color} 0 2px,transparent 2px 4px)`;
-    for (let number = first; number <= last; number++) {
-      const layers = rows.get(number) ?? [];
-      const isOpen = number === first;
-      const isClose = number === last;
-      const x = `calc(4px + ${rail}ch)`;
-      const y = isOpen ? "bottom" : "top";
-      const height = isOpen || isClose ? "50%" : "100%";
-      if (!active) layers.push(`${guide} ${x} ${y} / 1px ${height} no-repeat`);
-      layers.push(
-        `linear-gradient(color-mix(in srgb, ${pair.color} 12%, transparent),color-mix(in srgb, ${pair.color} 12%, transparent)) ${x} top / 1ch 100% no-repeat`,
-      );
-      rows.set(number, layers);
-    }
+function foldableScopes(scopes: readonly EditorScope[]) {
+  const controls = new Map<number, EditorScope>();
+  for (const scope of scopes) {
+    const { pair, first } = scope;
+    if (!pair.multiline || pair.open.end >= pair.close.start) continue;
+    const previous = controls.get(first);
+    if (!previous || pair.close.start > previous.pair.close.start) controls.set(first, scope);
   }
-  for (const [number, backgrounds] of rows) {
-    marks.push(
-      Decoration.line({
-        attributes: { "data-scopefold-guides": "", style: `background:${backgrounds.join(",")}` },
-      }).range(state.doc.line(number).from),
-    );
+  return controls;
+}
+
+class ScopeFoldControl extends WidgetType {
+  constructor(readonly scope: EditorScope, readonly folded: boolean) { super(); }
+
+  override eq(other: ScopeFoldControl) {
+    const { pair, first, indent } = this.scope;
+    return this.folded === other.folded &&
+      first === other.scope.first && indent === other.scope.indent &&
+      pair.color === other.scope.pair.color && pair.open.start === other.scope.pair.open.start &&
+      pair.open.end === other.scope.pair.open.end && pair.close.start === other.scope.pair.close.start;
+  }
+
+  override toDOM(view: EditorView) {
+    const { pair, first, indent } = this.scope;
+    const document = view.dom.ownerDocument;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "scopefold-editor-chevron";
+    button.style.setProperty("--scopefold-indent", String(indent));
+    button.style.setProperty("--scopefold-bracket-color", pair.color);
+    button.dataset.scopefoldPair = String(pair.open.start);
+    button.dataset.foldState = this.folded ? "collapsed" : "expanded";
+    button.setAttribute("aria-expanded", String(!this.folded));
+    button.title = this.folded ? "Unfold line" : "Fold line";
+    button.setAttribute("aria-label", `${button.title} ${first}`);
+    button.addEventListener("mousedown", (event) => event.preventDefault());
+    button.addEventListener("pointerenter", () => setHovered(view, pair.open.start));
+    button.addEventListener("pointerleave", () => setHovered(view, null));
+    button.addEventListener("focus", () => setHovered(view, pair.open.start));
+    button.addEventListener("blur", () => setHovered(view, null));
+    button.addEventListener("click", () => {
+      const range = { from: pair.open.end, to: pair.close.start };
+      view.dispatch({ effects: this.folded ? unfoldEffect.of(range) : foldEffect.of(range) });
+      view.focus();
+    });
+    return button;
+  }
+}
+
+function decorate(state: EditorState, model: Model): DecorationSet {
+  const marks = tokenMarks(state, model.tokens);
+  for (const { pair } of model.scopes) {
+    if (pair.suite) continue;
+    const folded = pair.multiline && Boolean(findFold(state, pair.open.end, pair.close.start));
+    marks.push(bracketMark(pair, "open", folded), bracketMark(pair, "close", folded));
+  }
+  for (const scope of model.foldable.values()) {
+    const { pair, first } = scope;
+    const folded = Boolean(findFold(state, pair.open.end, pair.close.start));
+    marks.push(Decoration.widget({
+      widget: new ScopeFoldControl(scope, folded),
+      side: -1,
+    }).range(state.doc.line(first).from));
   }
   return Decoration.set(marks, true);
 }
@@ -144,7 +166,7 @@ const sourceField = StateField.define<SourceState>({
       if (transaction.docChanged) hovered = null;
     }
     if (!changed && !folded && hovered === previous.hovered) return previous;
-    return { parser, model, hovered, decorations: decorate(transaction.state, model, hovered) };
+    return { parser, model, hovered, decorations: changed || folded ? decorate(transaction.state, model) : previous.decorations };
   },
   provide: (field) => EditorView.decorations.from(field, (value) => value.decorations),
 });
@@ -165,55 +187,17 @@ function foldPlaceholder(view: EditorView, unfold: (event: Event) => void) {
   return button;
 }
 
+const guides = editorGuide((state) => state.field(sourceField));
+
 export const scopefoldEditorExtensions = [
   codeFolding({ placeholderDOM: foldPlaceholder }),
   sourceField,
-  editorGuide((view) => {
-    const { hovered, model } = view.state.field(sourceField);
-    const guide = model.scopes.find(({ pair }) => pair.multiline && pair.open.start === hovered);
-    if (guide && !findFold(view.state, guide.pair.open.end, guide.pair.close.start)) return guide;
-  }),
-  foldGutter({
-    markerDOM(open) {
-      const marker = document.createElement("span");
-      marker.className = "scopefold-editor-chevron";
-      marker.dataset.foldState = open ? "expanded" : "collapsed";
-      marker.title = open ? "Fold line" : "Unfold line";
-
-      const namespace = "http://www.w3.org/2000/svg";
-      const icon = document.createElementNS(namespace, "svg");
-      icon.setAttribute("viewBox", "0 0 12 12");
-      icon.setAttribute("aria-hidden", "true");
-      const path = document.createElementNS(namespace, "path");
-      path.setAttribute("d", open ? "M2 4 L6 8 L10 4" : "M4 2 L8 6 L4 10");
-      path.setAttribute("fill", "none");
-      path.setAttribute("stroke", "currentColor");
-      path.setAttribute("stroke-width", "1.5");
-      path.setAttribute("stroke-linecap", "round");
-      path.setAttribute("stroke-linejoin", "round");
-      icon.append(path);
-      marker.append(icon);
-      return marker;
-    },
-    foldingChanged: (update) =>
-      update.transactions.some((transaction) =>
-        transaction.effects.some((effect) => effect.is(setScopefoldParser)),
-      ),
-  }),
+  guides,
+  EditorView.contentAttributes.of({ class: "scopefold-editor-content" }),
   foldService.of((state, lineStart) => {
     const line = state.doc.lineAt(lineStart);
-    const candidates = state
-      .field(sourceField)
-      .model.scopes.filter(
-        ({ pair, first }) =>
-          first === line.number && pair.multiline && pair.close.start > pair.open.end,
-      );
-    const largest = candidates.reduce<Scope | undefined>(
-      (current, candidate) =>
-        !current || candidate.pair.close.start > current.pair.close.start ? candidate : current,
-      undefined,
-    );
-    return largest ? { from: largest.pair.open.end, to: largest.pair.close.start } : null;
+    const scope = state.field(sourceField).model.foldable.get(line.number);
+    return scope ? { from: scope.pair.open.end, to: scope.pair.close.start } : null;
   }),
   keymap.of(foldKeymap),
   EditorView.domEventHandlers({
@@ -228,11 +212,17 @@ export const scopefoldEditorExtensions = [
         setHovered(view, null);
         return false;
       }
+      const band = view.plugin(guides)?.scopeAt(event.clientX, event.clientY);
+      if (band !== undefined) {
+        setHovered(view, band);
+        return false;
+      }
       const at = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+      const line = view.state.doc.lineAt(at).number;
       const active = view.state
         .field(sourceField)
         .model.scopes.filter(
-          ({ pair }) => pair.multiline && pair.open.start <= at && pair.close.end >= at,
+          ({ pair, first }) => pair.multiline && first <= line && pair.close.end >= at,
         );
       active.sort((a, b) => b.pair.open.start - a.pair.open.start);
       setHovered(view, active[0]?.pair.open.start ?? null);

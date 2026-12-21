@@ -1,20 +1,46 @@
-.code-mirror-source-editor .cm-gutter.cm-foldGutter .cm-gutterElement {
-  min-width: 16px;
-  align-content: start;
+.scopefold-editor-content {
+  --scopefold-rail: 0.85ch;
 }
 
-.code-mirror-source-editor .cm-foldGutter .scopefold-editor-chevron {
+.code-mirror-source-editor .scopefold-editor-content .cm-line {
+  position: relative;
+  padding-inline-start: max(2.25ch, calc(var(--scopefold-rail) + 12px));
+}
+
+.scopefold-editor-chevron {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: 0;
+  inset-inline-start: calc(var(--scopefold-rail) + var(--scopefold-indent) * 1ch - 10px);
   display: grid;
   place-items: center;
-  inline-size: 16px;
-  block-size: 1lh;
+  inline-size: 20px;
+  block-size: max(1lh, 20px);
   padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--scopefold-bracket-color);
+  font: inherit;
   cursor: pointer;
 }
 
-.scopefold-editor-chevron svg {
-  inline-size: 12px;
-  block-size: 12px;
+.scopefold-editor-chevron::before {
+  content: "";
+  inline-size: 6px;
+  block-size: 6px;
+  border-inline-end: 1.5px solid;
+  border-block-end: 1.5px solid;
+  transform: rotate(45deg) translate(-1px, -1px);
+  transition: transform 140ms ease-out;
+}
+
+.scopefold-editor-chevron[aria-expanded="false"]::before {
+  transform: rotate(-45deg);
+}
+
+.scopefold-editor-chevron:focus-visible {
+  outline: 1px solid currentColor;
 }
 
 .scopefold-editor-ellipsis,
@@ -53,6 +79,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .scopefold-editor-chevron::before,
   .scopefold-editor-ellipsis {
     transition: none;
   }

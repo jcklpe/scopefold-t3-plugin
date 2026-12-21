@@ -26,7 +26,7 @@ it("keeps the source available to copy and save while a range is folded", async 
   );
   const openFolds = () =>
     screen.container.querySelectorAll<HTMLElement>('.scopefold-editor-chevron[data-fold-state="expanded"]');
-  await expect.poll(() => openFolds().length).toBe(2);
+  await expect.poll(() => openFolds().length, { timeout: 5000 }).toBe(2);
   await userEvent.click(openFolds()[1]!);
   await expect.element(screen.getByRole("button", { name: "Unfold code" })).toBeVisible();
   expect(onChange).not.toHaveBeenCalled();
@@ -87,9 +87,9 @@ it("routes an active guide under the code before its opening bracket", async () 
     screen.container.querySelector<HTMLElement>(`[data-scopefold-edge="${open}:open"]`);
   await expect.poll(glyph).not.toBeNull();
   glyph()!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
-  const path = screen.container.querySelector("[data-scopefold-active-guide]")!;
-  await expect.poll(() => path.getAttribute("d")).toContain(" H ");
-  const [x, join, bridge, rail, bottom] = path
+  const path = () => screen.container.querySelector("[data-scopefold-active-guide]");
+  await expect.poll(() => path()?.getAttribute("d")).toContain(" H ");
+  const [x, join, bridge, rail, bottom] = path()!
     .getAttribute("d")!
     .match(/-?[\d.]+/g)!
     .map(Number);
@@ -140,8 +140,8 @@ it.each([
   const offsetFromFirstRow = (chevron: HTMLElement) => {
     const firstLine = screen.container.querySelector<HTMLElement>(".cm-line")!;
     const visualLineHeight = Number.parseFloat(getComputedStyle(firstLine).lineHeight);
-    const target = firstLine.getBoundingClientRect().top + visualLineHeight / 2;
-    const { top, height } = chevron.querySelector("path")!.getBoundingClientRect();
+    const target = firstLine.getBoundingClientRect().top + Math.max(visualLineHeight, 20) / 2;
+    const { top, height } = chevron.getBoundingClientRect();
     return Math.abs(top + height / 2 - target);
   };
 
@@ -157,4 +157,50 @@ it.each([
   await userEvent.click(marker("expanded")!);
   await expect.poll(() => marker("collapsed")).toBeDefined();
   await expect.poll(() => offsetFromFirstRow(marker("collapsed")!)).toBeLessThan(1);
+});
+
+it("places Python suite controls at their own indentation and tints the body", async () => {
+  const contents = 'def count_ready(orders):\n    for order in orders:\n        if order["ready"]:\n            return True\n';
+  await using screen = await render(
+    <div style={{ height: 360, display: "flex", flexDirection: "column" }}>
+      <CodeMirrorEditor
+        contents={contents}
+        language="python"
+        theme="pierre-dark"
+        wordWrap={false}
+        revealLine={null}
+        revealRequestId={0}
+        onChange={() => {}}
+        onComment={() => {}}
+        onEditorChange={() => {}}
+      />
+    </div>,
+  );
+  const controls = () => Array.from(screen.container.querySelectorAll<HTMLButtonElement>(".scopefold-editor-chevron"));
+  await expect.poll(() => controls().length, { timeout: 5000 }).toBe(3);
+  const [outer, loop, condition] = controls();
+  expect(loop!.getBoundingClientRect().left).toBeGreaterThan(outer!.getBoundingClientRect().left);
+  expect(condition!.getBoundingClientRect().left).toBeGreaterThan(loop!.getBoundingClientRect().left);
+  expect(condition!.style.getPropertyValue("--scopefold-bracket-color")).not.toBe(
+    outer!.style.getPropertyValue("--scopefold-bracket-color"),
+  );
+  const id = outer!.dataset.scopefoldPair;
+  const guides = () => screen.container.querySelectorAll("[data-scopefold-guide]");
+  await expect.poll(() => guides().length).toBe(3);
+  expect(guides()[0]!.getAttribute("stroke-dasharray")).toBeTruthy();
+
+  outer!.dispatchEvent(new PointerEvent("pointerenter"));
+  const active = () => screen.container.querySelector(`[data-scopefold-guide="${id}"][data-scopefold-active-guide]`);
+  await expect.poll(active).not.toBeNull();
+  expect(active()!.getAttribute("d")).toContain(" H ");
+  expect(guides()[1]!.getAttribute("stroke-dasharray")).toBeNull();
+
+  const band = screen.container.querySelector(`[data-scopefold-tint="${id}"]`)!;
+  const editor = EditorView.findFromDOM(outer!)!;
+  const origin = editor.dom.getBoundingClientRect().top;
+  const header = outer!.closest(".cm-line")!.getBoundingClientRect();
+  expect(origin + Number(band.getAttribute("y"))).toBeGreaterThanOrEqual(header.bottom - 0.5);
+  await userEvent.click(condition!);
+  await expect.element(screen.getByRole("button", { name: "Unfold code" })).toBeVisible();
+  expect(editor.state.doc.toString()).toBe(contents);
 });
